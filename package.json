@@ -1,44 +1,62 @@
 {
   "name": "rocket3d",
   "version": "1.0.0",
-  "description": "A 3D voxel rocket game built with Three.js",
+  "description": "Fast arcade voxel flight game for the browser, with destructible levels and dogfights",
+  "author": "JPH",
+  "homepage": "https://github.com/jphd3v/rocket3d",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jphd3v/rocket3d.git"
+  },
   "type": "module",
-  "main": "index.js",
   "license": "AGPL-3.0-only",
   "private": true,
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=24.21.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@rollup/plugin-commonjs": "^29.0.2",
-    "@rollup/plugin-node-resolve": "^16.0.3",
-    "eslint": "^10.2.1",
-    "eslint-config-prettier": "^10.1.8",
-    "globals": "^17.5.0",
-    "prettier": "^3.8.3",
-    "vite": "^8.0.10"
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "husky": "^9.1.7",
+    "knip": "^6.57.0",
+    "oxlint": "1.87.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.5",
+    "wrangler": "^4.177.0"
   },
-  "browserslist": [
-    "last 1 version",
-    "> 1%",
-    "maintained node versions",
-    "not dead"
-  ],
   "scripts": {
+    "benchmark": "node scripts/benchmark.js",
     "build": "vite build",
+    "check": "npm run guard && npm run format:check && npm run lint && npm run knip",
+    "covers": "node scripts/capture-covers.js",
+    "deploy": "npm run check && vite build && wrangler deploy",
+    "deploy:demo": "npm run check && vite build --mode demo && wrangler deploy --config wrangler.demo.jsonc",
     "dev": "vite",
-    "format": "prettier --write \"**/*.{js,json,md,css,html}\"",
-    "format:check": "prettier --check \"**/*.{js,json,md,css,html}\"",
-    "lint": "eslint .",
+    "film": "node scripts/capture-film.js",
+    "format": "prettier --write \"**/*.{js,mjs,json,md,css,html}\"",
+    "format:check": "prettier --check \"**/*.{js,mjs,json,md,css,html}\"",
+    "guard": "node scripts/check-guards.mjs",
+    "knip": "knip",
+    "lint": "eslint . && npm run lint:oxlint",
     "lint:fix": "eslint . --fix",
-    "preview": "vite preview"
+    "lint:oxlint": "oxlint . --deny-warnings",
+    "prepare": "husky",
+    "preview": "vite preview",
+    "review:capture": "node scripts/capture-level.js",
+    "rooms": "wrangler dev --var FAMILY_CODE:test"
+  },
+  "knip": {
+    "entry": [
+      ".private/*.mjs"
+    ],
+    "ignoreBinaries": [
+      "ffmpeg"
+    ]
   },
   "dependencies": {
-    "chiptune3": "^0.8.6",
-    "open-simplex-noise": "^2.5.0",
     "stats.js": "^0.17.0",
-    "three": "0.184.0",
-    "tone": "^15.1.22"
+    "three": "0.188.0"
   }
 }

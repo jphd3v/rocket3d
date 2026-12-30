@@ -1,5 +1,7 @@
 node_modules/
 dist/
+.wrangler/
 .git/
 .env
 *.min.js
+oxlint-suppressions.json

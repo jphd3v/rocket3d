@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rocket3d",
+  "main": "server/room.js",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "assets": { "directory": "dist" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "DOORKEEPERS", "class_name": "Doorkeeper" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room"] },
+    { "tag": "v2", "new_sqlite_classes": ["Doorkeeper"] }
+  ],
+  // Set with `wrangler secret put FAMILY_CODE`.
+  "secrets": { "required": ["FAMILY_CODE"] },
+  "workers_dev": true,
+  "preview_urls": false,
+  "dev": { "port": 8787 }
+}

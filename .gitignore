@@ -10,9 +10,7 @@ dist/
 output/
 **/.DS_Store
 
-.lsp
-.clj-kondo/.cache
-
 .playwright-cli/
 
 .local/
+.wrangler/

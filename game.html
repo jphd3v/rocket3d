@@ -1,0 +1,976 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Rocket3D</title>
+    <!-- online -->
+    <meta name="robots" content="noindex" />
+    <!-- /online -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta
+      name="viewport"
+      content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0"
+    />
+    <link
+      rel="preload"
+      href="/assets/fonts/exo-2.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/assets/fonts/exo-2-italic.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/ui.css" />
+    <link rel="stylesheet" href="/menu.css" />
+  </head>
+  <body>
+    <!-- Loading Screen -->
+    <div id="loading-screen">
+      <div class="loading-tease"></div>
+      <div class="loading-bg"></div>
+      <div class="loading-content" hidden>
+        <div class="loading-title" id="loading-level">Rocket3D</div>
+        <div class="progress-row">
+          <div class="progress-bar" id="progress-fill"></div>
+          <div class="progress-text" id="progress-text">0%</div>
+        </div>
+        <div class="loading-details" id="loading-details">
+          Building the level
+        </div>
+        <div class="loading-hint">
+          <span id="loading-mode"></span>
+          <span id="loading-hint"></span>
+        </div>
+        <div class="loading-controls" id="loading-controls" hidden>
+          <div>
+            Keyboard: arrows steer &middot; Space thrust &middot; Shift turbo
+            &middot; X bullets &middot; C special &middot; E flares
+          </div>
+          <div>
+            Gamepad: left stick steer &middot;
+            <b data-action="thrust"></b> thrust &middot;
+            <b data-action="turbo"></b> turbo &middot;
+            <b data-action="fire"></b> bullets &middot;
+            <b data-action="fireSpecial"></b> special &middot;
+            <b data-action="flares"></b> flares
+          </div>
+          <div>The menu shows the rest under CONTROLS.</div>
+        </div>
+        <!-- online -->
+        <form id="family-form">
+          <label for="family-name">Your name</label>
+          <input
+            id="family-name"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <label for="family-code">Family code</label>
+          <input
+            id="family-code"
+            type="password"
+            maxlength="64"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+          />
+          <button type="submit">Continue</button>
+        </form>
+        <!-- /online -->
+        <div id="loading-warning"></div>
+        <a id="loading-back" href="game.html" hidden>Back to the menu</a>
+      </div>
+    </div>
+
+    <canvas id="c"></canvas>
+
+    <div id="notices">
+      <div id="sound-hint" class="notice">
+        <div class="notice-title">No sound yet</div>
+        Press any key on the keyboard, or click. Once is enough.
+      </div>
+      <div id="pad-guide" class="notice"></div>
+      <div id="toast" class="notice">
+        <div id="toast-title" class="notice-title"></div>
+        <div id="toast-text"></div>
+      </div>
+    </div>
+
+    <!-- UI Overlay Layer -->
+    <div id="ui-overlay">
+      <!-- The instruments of each player -->
+      <div id="views"></div>
+      <div id="match-hud" hidden></div>
+      <div id="announcement"></div>
+
+      <!-- Developer mode -->
+      <div id="stats-panel" class="hud-panel">
+        <div class="panel-header">Diagnostics</div>
+        <div class="panel-section">
+          <div class="panel-row">
+            <span class="panel-label">Level</span>
+            <span id="hud-level" class="panel-value"></span>
+          </div>
+          <div id="hud-warning-row" class="panel-row">
+            <span class="panel-label">Warning</span>
+            <span id="hud-warning" class="panel-value"></span>
+          </div>
+        </div>
+        <div class="panel-section">
+          <div class="panel-row">
+            <span class="panel-label">Position</span>
+            <span id="hud-position" class="panel-value"></span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Computer hulls</span>
+            <span id="hud-ai" class="panel-value"></span>
+          </div>
+          <div class="panel-row" id="hud-room-row">
+            <span class="panel-label">Room</span>
+            <span id="hud-room" class="panel-value"></span>
+          </div>
+        </div>
+        <div class="panel-section">
+          <div class="panel-row">
+            <span class="panel-label">Draw calls</span>
+            <span id="hud-draw-calls" class="panel-value"></span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Triangles</span>
+            <span id="hud-triangles" class="panel-value"></span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Voxel edits</span>
+            <span id="hud-voxel-edits" class="panel-value"></span>
+          </div>
+        </div>
+        <div class="panel-section">
+          <div class="panel-row">
+            <span class="panel-label">Gamepad</span>
+            <span id="hud-gamepad" class="panel-value"></span>
+          </div>
+        </div>
+        <div class="panel-section">
+          <div class="panel-row">
+            <span class="panel-label">Commit</span>
+            <span id="hud-commit" class="panel-value"></span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Built</span>
+            <span id="hud-built" class="panel-value"></span>
+          </div>
+        </div>
+      </div>
+
+      <div id="options-panel" class="hud-panel">
+        <div class="panel-header">Settings and keys</div>
+
+        <div class="panel-section">
+          <div class="panel-row">
+            <span class="panel-label">Camera</span>
+            <span id="hud-camera" class="panel-value"></span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Next camera</span>
+            <span class="panel-value">Z</span>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-row">
+            <span class="panel-label">Instruments</span>
+            <span class="panel-value"
+              ><span id="hud-hud-toggle"></span> (U)</span
+            >
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Crosshair</span>
+            <span class="panel-value"
+              ><span id="hud-crosshair-toggle"></span> (Y)</span
+            >
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Music</span>
+            <span class="panel-value"><span id="hud-music"></span> (M)</span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Sounds</span>
+            <span class="panel-value"><span id="hud-sfx"></span> (N)</span>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-row">
+            <span class="panel-label">Weapon</span>
+            <span id="hud-weapon" class="panel-value"></span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Bullets</span>
+            <span class="panel-value">X</span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Special</span>
+            <span class="panel-value">C</span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Next special</span>
+            <span class="panel-value">V / B</span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Flares</span>
+            <span class="panel-value">E</span>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-row">
+            <span class="panel-label">Help</span>
+            <span class="panel-value">H</span>
+          </div>
+          <div class="panel-row">
+            <span class="panel-label">Pause</span>
+            <span class="panel-value">Esc / P</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pause-text" hidden>PAUSED</div>
+
+    <!-- Game menu overlay -->
+    <div id="game-menu-overlay">
+      <div id="menu-film" aria-hidden="true"></div>
+      <div id="level-cover" aria-hidden="true"></div>
+      <a
+        class="menu-copyright"
+        href="https://github.com/jphd3v/rocket3d"
+        target="_blank"
+        rel="noreferrer"
+        >© 2026 JPH · AGPLv3</a
+      >
+
+      <div class="game-menu-card">
+        <div class="game-menu-title title-logo start-only">
+          Rocket<span class="logo-mark"><span>3D</span></span>
+        </div>
+        <div class="game-menu-title pause-only" id="menu-pause-title"></div>
+        <div class="title-subtitle start-only">Voxel cave flight</div>
+        <div class="title-subtitle pause-only" id="menu-pause-subtitle"></div>
+        <div class="game-menu-title" id="menu-page-title"></div>
+        <div id="match-results"></div>
+
+        <div id="menu-main-view">
+          <div>
+            <button class="menu-list-item start-only" id="menu-solo-action">
+              1 PLAYER <span class="menu-note">against the computer</span>
+            </button>
+            <button class="menu-list-item start-only" id="menu-duo-action">
+              2 PLAYERS <span class="menu-note">on this screen</span>
+            </button>
+            <!-- online -->
+            <button class="menu-list-item start-only" id="menu-online-action">
+              ONLINE <span class="menu-note">with the family</span>
+            </button>
+            <!-- /online -->
+            <button
+              class="menu-list-item pause-only"
+              id="menu-resume-action"
+              data-sound="menuBack"
+            >
+              RESUME
+            </button>
+            <button
+              class="menu-list-item local-only"
+              id="menu-restart-action"
+              data-sound="menuLaunch"
+            >
+              RESTART <span class="menu-note">repairs the level</span>
+            </button>
+            <button class="menu-list-item pause-only" id="menu-level-action">
+              CHANGE LEVEL
+              <span class="menu-note local-only">or who flies</span>
+              <span class="menu-note room-only">everybody comes along</span>
+            </button>
+            <button class="menu-list-item room-only" id="menu-invite-action">
+              INVITE
+              <span class="menu-note" id="menu-invite-note">copy the link</span>
+            </button>
+            <button
+              class="menu-list-item pause-only menu-loadout-action"
+              data-player="0"
+            >
+              <span>WEAPONS<span class="duo-only">, LEFT</span></span>
+              <span class="loadout-summary"></span>
+            </button>
+            <button
+              class="menu-list-item pause-only duo-only menu-loadout-action"
+              data-player="1"
+            >
+              WEAPONS, RIGHT
+              <span class="loadout-summary"></span>
+            </button>
+            <button class="menu-list-item" id="menu-help-action">
+              CONTROLS
+            </button>
+            <button class="menu-list-item" id="menu-setup-action">
+              SETUP <span class="menu-note">flight and gamepad</span>
+            </button>
+            <button
+              class="menu-list-item"
+              id="menu-screen-action"
+              data-sound="menuChange"
+            >
+              FULLSCREEN <span class="menu-note" id="menu-screen-note"></span>
+            </button>
+            <button class="menu-list-item start-only" id="menu-about-action">
+              ABOUT <span class="menu-note">license and privacy</span>
+            </button>
+            <button class="menu-list-item pause-only" id="menu-leave-action">
+              MAIN MENU
+            </button>
+          </div>
+          <div id="game-menu-warning"></div>
+        </div>
+
+        <!-- Game View: the level, who flies, and with what -->
+        <div id="menu-match-view">
+          <div id="menu-room">
+            <span id="menu-room-note"></span>
+            <div id="menu-room-pilots"></div>
+          </div>
+          <div id="menu-match-rows">
+            <button
+              class="menu-list-item"
+              id="menu-launch"
+              data-sound="menuLaunch"
+            ></button>
+            <button
+              class="menu-list-item setting-row"
+              id="menu-level"
+              data-sound="menuChange"
+            >
+              <span>LEVEL</span>
+              <span class="setting">
+                <span class="setting-previous"></span>
+                <span class="setting-value"></span>
+                <span class="setting-next"></span>
+              </span>
+            </button>
+            <button class="menu-list-item setting-row" id="menu-recommended">
+              <span>RECOMMENDED</span
+              ><span class="setting"><span class="setting-value"></span></span>
+            </button>
+            <button
+              class="menu-list-item setting-row"
+              id="menu-mode"
+              data-sound="menuChange"
+            >
+              <span>MODE</span>
+              <span class="setting">
+                <span class="setting-previous"></span>
+                <span class="setting-value"></span>
+                <span class="setting-next"></span>
+              </span>
+            </button>
+            <button
+              class="menu-list-item setting-row"
+              id="menu-teams"
+              data-sound="menuChange"
+            >
+              <span>TEAMS</span>
+              <span class="setting">
+                <span class="setting-previous"></span>
+                <span class="setting-value"></span>
+                <span class="setting-next"></span>
+              </span>
+            </button>
+            <button
+              class="menu-list-item setting-row"
+              id="menu-homes"
+              data-sound="menuChange"
+            >
+              <span>BASES AT THE START</span>
+              <span class="setting">
+                <span class="setting-previous"></span>
+                <span class="setting-value"></span>
+                <span class="setting-next"></span>
+              </span>
+            </button>
+            <button
+              class="menu-list-item setting-row"
+              id="menu-rivals"
+              data-sound="menuChange"
+            >
+              <span>COMPUTER SHIPS</span>
+              <span class="setting">
+                <span class="setting-previous"></span>
+                <span class="setting-value"></span>
+                <span class="setting-next"></span>
+              </span>
+            </button>
+            <button
+              class="menu-list-item setting-row menu-loadout-action"
+              data-player="0"
+            >
+              <span>WEAPONS<span class="duo-only">, LEFT</span></span>
+              <span class="setting"><span class="loadout-summary"></span></span>
+            </button>
+            <button
+              class="menu-list-item setting-row duo-only menu-loadout-action"
+              data-player="1"
+            >
+              <span>WEAPONS, RIGHT</span>
+              <span class="setting"><span class="loadout-summary"></span></span>
+            </button>
+            <label
+              class="menu-list-item setting-row duo-only name-row"
+              data-sound="menuChange"
+            >
+              <span>NAME, LEFT</span>
+              <span class="setting">
+                <input type="text" autocomplete="off" spellcheck="false" />
+              </span>
+            </label>
+            <label
+              class="menu-list-item setting-row duo-only name-row"
+              data-sound="menuChange"
+            >
+              <span>NAME, RIGHT</span>
+              <span class="setting">
+                <input type="text" autocomplete="off" spellcheck="false" />
+              </span>
+            </label>
+            <button class="menu-list-item setting-row" id="menu-pilot">
+              <span>YOUR NAME</span
+              ><span class="setting"><span id="menu-pilot-name"></span></span>
+            </button>
+            <div id="menu-roster">
+              <div class="roster-head"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Weapons View: the specials to take along -->
+        <div id="menu-loadout-view">
+          <p class="loadout-rule">
+            Bullets, flares, the drill beam and the foam gun are always on
+            board. Take three specials along: a new pick replaces the oldest
+            one.
+          </p>
+          <div id="menu-loadout-list"></div>
+          <div id="menu-loadout-sheet"></div>
+        </div>
+
+        <!-- Help View: Controls and Manual -->
+        <div id="menu-help-view">
+          <div class="help-scroll-area">
+            <div class="help-section">
+              <div class="help-header help-control-row">
+                <span>Flight</span>
+                <span>Keyboard</span><span>Gamepad</span>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Steer</span>
+                <div class="help-keys">
+                  <span class="hint-key">Arrows</span>
+                </div>
+                <div class="help-keys">
+                  <span class="hint-key">Left stick</span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Thrust</span>
+                <div class="help-keys"><span class="hint-key">Space</span></div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="thrust"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Turbo</span>
+                <div class="help-keys"><span class="hint-key">Shift</span></div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="turbo"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Bullets</span>
+                <div class="help-keys"><span class="hint-key">X</span></div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="fire"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Special</span>
+                <div class="help-keys"><span class="hint-key">C</span></div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="fireSpecial"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Flares against missiles</span>
+                <div class="help-keys"><span class="hint-key">E</span></div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="flares"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Drill beam, hold it</span>
+                <div class="help-keys"><span class="hint-key">Q</span></div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="drill"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Foam gun</span>
+                <div class="help-keys"><span class="hint-key">G</span></div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="foam"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Brake</span>
+                <span></span>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="brake"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Next / previous special</span>
+                <div class="help-keys">
+                  <span class="hint-key">V</span>
+                  <span class="hint-key">B</span>
+                </div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="nextSpecial"></span>
+                  <span class="hint-key" data-action="previousSpecial"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">New special at a pad</span>
+                <div class="help-keys"><span class="hint-key">L</span></div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="swapSpecial"></span>
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Hard to steer?</span>
+                <div>
+                  SETUP in the menu has easier ways to fly, turns the stick
+                  around for nose up and down, and changes what the buttons of a
+                  gamepad do. Give the drill beam and the foam gun a button
+                  there.
+                </div>
+              </div>
+            </div>
+            <div class="help-section">
+              <div class="help-header">Matches</div>
+              <div class="help-rule-row">
+                <span class="help-label">Ship down</span>
+                <div>1 point, 2 for the leader. Double in the last minute.</div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Who scores</span>
+                <div>
+                  The last one to hit it in the 6 seconds before the crash.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Own crash</span>
+                <div>1 point less.</div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Team mates</span>
+                <div>
+                  Your weapons can't hurt them or your team's troopers. Your own
+                  blasts can hurt you.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Bases</span>
+                <div>
+                  Two teams fight for four pads. Guards and a cannon defend
+                  them. A team loses a base when its guards are gone and none of
+                  its ships is over it. A free base belongs to whoever is alone
+                  there for 4 seconds: a ship that hovers over it, or a trooper
+                  who stands on it.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Holding them</span>
+                <div>
+                  1 point for each every 15 seconds. A base is weak at first:
+                  the longer you hold it, the more guards it has, and after 30
+                  seconds its cannon works. Ships that a base brings down count
+                  for its team. All four for 45 seconds win at once. Only your
+                  own bases repair you, and the leader is not worth double.
+                </div>
+              </div>
+              <!-- online -->
+              <div class="help-rule-row">
+                <span class="help-label">Online</span>
+                <div>
+                  Starts with two players. Anybody can change the level for all.
+                  Menus don't stop the match: nobody can shoot you, but you keep
+                  drifting.
+                </div>
+              </div>
+              <!-- /online -->
+              <div class="help-rule-row">
+                <span class="help-label">Computer ships</span>
+                <div>
+                  Three specials like you, but weaker. Now and then one bears a
+                  grudge and hunts the same ship for a while.
+                </div>
+              </div>
+            </div>
+            <div class="help-section">
+              <div class="help-header">Camera</div>
+              <div class="help-control-row">
+                <span class="help-label">Change camera</span>
+                <div class="help-keys"><span class="hint-key">Z</span></div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="cyclePerspective"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Orbit / height</span>
+                <div class="help-keys"><span class="hint-key">WASD</span></div>
+                <div class="help-keys">
+                  <span class="hint-key">Right stick</span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Look back</span>
+                <span></span>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="reverseView"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Reset view</span>
+                <div class="help-keys"><span class="hint-key">R</span></div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="cameraReset"></span>
+                </div>
+              </div>
+            </div>
+            <div class="help-section">
+              <div class="help-header">Systems</div>
+              <div class="help-control-row">
+                <span class="help-label">Pause / Menu</span>
+                <div class="help-keys">
+                  <span class="hint-key">Esc</span>
+                  <span class="hint-key">P</span>
+                </div>
+                <div class="help-keys">
+                  <span class="hint-key" data-action="togglePause"></span>
+                </div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Help / Controls</span>
+                <div class="help-keys"><span class="hint-key">H</span></div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Fullscreen</span>
+                <div class="help-keys"><span class="hint-key">F</span></div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Instruments on / off</span>
+                <div class="help-keys"><span class="hint-key">U</span></div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Crosshair without instruments</span>
+                <div class="help-keys"><span class="hint-key">Y</span></div>
+              </div>
+            </div>
+            <div class="help-section">
+              <div class="help-header">Audio</div>
+              <div class="help-control-row">
+                <span class="help-label">Music on / off</span>
+                <div class="help-keys"><span class="hint-key">M</span></div>
+              </div>
+              <div class="help-control-row">
+                <span class="help-label">Sounds on / off</span>
+                <div class="help-keys"><span class="hint-key">N</span></div>
+              </div>
+            </div>
+            <div class="help-section">
+              <div class="help-header">Developer</div>
+              <div class="help-control-row">
+                <span class="help-label">Frame rate and diagnostics</span>
+                <div class="help-keys"><span class="hint-key">T</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Setup View: how a player likes to fly -->
+        <div id="menu-setup-view">
+          <button
+            class="menu-list-item setting-row pilot-row"
+            data-player="0"
+            data-setting="flight"
+            data-sound="menuChange"
+          >
+            <span>FLIGHT<span class="duo-only">, LEFT</span></span>
+            <span class="setting">
+              <span class="setting-previous"></span>
+              <span class="setting-value"></span>
+              <span class="setting-next"></span>
+            </span>
+          </button>
+          <button
+            class="menu-list-item setting-row pilot-row duo-only"
+            data-player="1"
+            data-setting="flight"
+            data-sound="menuChange"
+          >
+            <span>FLIGHT, RIGHT</span>
+            <span class="setting">
+              <span class="setting-previous"></span>
+              <span class="setting-value"></span>
+              <span class="setting-next"></span>
+            </span>
+          </button>
+          <div class="setup-hint" id="setup-flight-note"></div>
+          <button
+            class="menu-list-item setting-row pilot-row"
+            data-player="0"
+            data-setting="nose"
+            data-sound="menuChange"
+          >
+            <span>NOSE UP<span class="duo-only">, LEFT</span></span>
+            <span class="setting">
+              <span class="setting-previous"></span>
+              <span class="setting-value"></span>
+              <span class="setting-next"></span>
+            </span>
+          </button>
+          <button
+            class="menu-list-item setting-row pilot-row duo-only"
+            data-player="1"
+            data-setting="nose"
+            data-sound="menuChange"
+          >
+            <span>NOSE UP, RIGHT</span>
+            <span class="setting">
+              <span class="setting-previous"></span>
+              <span class="setting-value"></span>
+              <span class="setting-next"></span>
+            </span>
+          </button>
+          <button class="menu-list-item setting-row" id="menu-buttons-action">
+            <span>GAMEPAD BUTTONS</span>
+          </button>
+        </div>
+
+        <!-- Buttons View: what each button of a gamepad does -->
+        <div id="menu-buttons-view">
+          <div class="setup-rows">
+            <button class="menu-list-item setting-row" id="setup-all">
+              <span>SET ALL, ONE BY ONE</span>
+            </button>
+            <button class="menu-list-item setting-row" id="setup-reset">
+              <span>RESET TO DEFAULT</span>
+            </button>
+          </div>
+          <div class="setup-question">
+            <div id="setup-prompt"></div>
+            <div id="setup-note"></div>
+            <button class="menu-list-item setting-row" id="setup-skip">
+              <span id="setup-skip-label"></span>
+              <span class="menu-note" id="setup-countdown"></span>
+            </button>
+          </div>
+          <div class="help-scroll-area is-list" id="setup-list"></div>
+        </div>
+
+        <!-- About View: license and privacy -->
+        <div id="menu-about-view">
+          <div class="help-scroll-area">
+            <div class="help-section">
+              <div class="help-header">Rocket3D</div>
+              <div class="help-rule-row">
+                <span class="help-label">Version</span>
+                <div id="menu-version"></div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">License</span>
+                <div>
+                  © 2026 onwards JPH. Free software that you may share and
+                  change under the
+                  <a
+                    href="https://github.com/jphd3v/rocket3d/blob/main/LICENSE.txt"
+                    target="_blank"
+                    rel="noreferrer"
+                    >GNU Affero General Public License v3.0</a
+                  >. It comes without any warranty.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Source code</span>
+                <div>
+                  <a
+                    href="https://github.com/jphd3v/rocket3d"
+                    target="_blank"
+                    rel="noreferrer"
+                    >github.com/jphd3v/rocket3d</a
+                  >
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Flashing</span>
+                <div>
+                  Explosions and lightning flash. Be careful if flashing light
+                  can give you seizures.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Made with</span>
+                <div>
+                  three.js and stats.js (<a
+                    href="https://opensource.org/license/mit"
+                    target="_blank"
+                    rel="noreferrer"
+                    >MIT License</a
+                  >) and the typeface Exo 2 (<a
+                    href="https://openfontlicense.org"
+                    target="_blank"
+                    rel="noreferrer"
+                    >SIL Open Font License</a
+                  >).
+                  <a href="licenses.txt" target="_blank">All license texts</a>
+                </div>
+              </div>
+            </div>
+            <!-- online -->
+            <div class="help-section">
+              <div class="help-header">Privacy</div>
+              <div class="help-rule-row">
+                <span class="help-label">In short</span>
+                <div>No ads and no tracking.</div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">At this computer</span>
+                <div>
+                  Names, the family code, weapons, settings, the last game and
+                  the buttons of your gamepads are kept in this browser. The
+                  server that the game comes from sees your internet address, as
+                  with any website.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Online</span>
+                <div>
+                  Your name and the family code go to the server, and the others
+                  in the room see your name. The server needs them to run the
+                  game (GDPR, Article 6(1)(b)) and forgets them when you leave.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Wrong codes</span>
+                <div>
+                  The server counts wrong family codes from your internet
+                  address for ten minutes, so that nobody can guess the code
+                  (GDPR, Article 6(1)(f)).
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Where</span>
+                <div>
+                  The US company Cloudflare runs the server, normally at its
+                  location nearest to the players: for those in the EU, in the
+                  EU.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Your rights</span>
+                <div>
+                  You can ask to see, correct or delete your data, and object to
+                  its use. Ask whoever gave you the family code: they run this
+                  server and are responsible for the data. You can also complain
+                  to your country's data protection authority.
+                </div>
+              </div>
+            </div>
+            <!-- /online -->
+            <!-- demo -->
+            <div class="help-section">
+              <div class="help-header">Privacy</div>
+              <div class="help-rule-row">
+                <span class="help-label">In short</span>
+                <div>
+                  No account, no ads, no cookies and no tracking. The game runs
+                  in your browser and sends nothing about you or your flights
+                  anywhere.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">At this computer</span>
+                <div>
+                  Names of players, weapons, settings, the last game and the
+                  buttons of your gamepads are kept in this browser, only for
+                  the game. They are gone when you clear the data of this site.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">The website</span>
+                <div>
+                  The US company Cloudflare delivers the files of the game, from
+                  a location near you. For that it needs your internet address
+                  (GDPR, Article 6(1)(f)), as with any website. I keep no
+                  records of visitors.
+                  <a
+                    href="https://www.cloudflare.com/privacypolicy/"
+                    target="_blank"
+                    rel="noreferrer"
+                    >Cloudflare's privacy policy</a
+                  >
+                  tells what it does with it.
+                </div>
+              </div>
+              <div class="help-rule-row">
+                <span class="help-label">Your rights</span>
+                <div>
+                  You can ask to see, correct or delete your data, and object to
+                  its use: write to
+                  <a
+                    href="https://github.com/jphd3v/rocket3d/issues"
+                    target="_blank"
+                    rel="noreferrer"
+                    >github.com/jphd3v/rocket3d/issues</a
+                  >. You can also complain to your country's data protection
+                  authority.
+                </div>
+              </div>
+            </div>
+            <!-- /demo -->
+          </div>
+        </div>
+
+        <div class="menu-footer">
+          <button class="menu-list-item" id="menu-back" data-sound="menuBack">
+            <span class="hint-key" id="menu-back-key"></span> BACK
+          </button>
+          <div class="hint-item">
+            <span class="hint-key" id="menu-select-key"></span> Select
+          </div>
+          <div class="hint-item move-hint">
+            <span class="hint-key">↑↓</span> Move
+          </div>
+          <div class="hint-item setting-hint">
+            <span class="hint-key">←→</span> Change
+          </div>
+          <div id="menu-gamepad-status"></div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

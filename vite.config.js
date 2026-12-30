@@ -1,80 +1,82 @@
-import { readdirSync } from 'node:fs';
-import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { defineConfig } from 'vite';
+import packageJson from './package.json' with { type: 'json' };
 
-const MUSIC_TRACKS_MODULE_ID = 'virtual:music-tracks';
-const RESOLVED_MUSIC_TRACKS_MODULE_ID = `\0${MUSIC_TRACKS_MODULE_ID}`;
-const SUPPORTED_MUSIC_EXTENSIONS = new Set(['.xm', '.mod', '.s3m', '.it']);
-
-function getMusicTracks() {
-  const musicDir = path.resolve(process.cwd(), 'public/music');
-
-  return readdirSync(musicDir, { withFileTypes: true })
-    .filter(function (entry) {
-      return (
-        entry.isFile() &&
-        SUPPORTED_MUSIC_EXTENSIONS.has(path.extname(entry.name).toLowerCase())
-      );
-    })
-    .map(function (entry) {
-      return {
-        label: entry.name,
-        url: `/music/${encodeURIComponent(entry.name)}`,
-      };
-    })
-    .sort(function (a, b) {
-      return a.label.localeCompare(b.label);
-    });
+function runGit(args, fallback) {
+  try {
+    return execSync('git ' + args, {
+      cwd: import.meta.dirname,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return fallback;
+  }
 }
 
-function musicTracksPlugin() {
-  const musicDir = path.resolve(process.cwd(), 'public/music');
+function getBuildInfo() {
+  const commit = runGit('rev-parse --short=12 HEAD', 'unknown');
+  const branch = runGit('rev-parse --abbrev-ref HEAD', 'unknown');
+  const isChanged = runGit('status --short', '') !== '';
 
   return {
-    name: 'music-tracks-plugin',
-    resolveId(id) {
-      if (id === MUSIC_TRACKS_MODULE_ID) {
-        return RESOLVED_MUSIC_TRACKS_MODULE_ID;
-      }
+    version: packageJson.version,
+    commit: commit + (isChanged ? ' + changes, ' : ', ') + branch,
+    builtAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
+  };
+}
 
-      return null;
+// Makes the result of getValue() importable under a virtual module id. A
+// leading \0 keeps other plugins away from the module.
+function virtualModule(id, exportName, getValue) {
+  return {
+    name: id,
+    resolveId(source) {
+      return source === id ? '\0' + id : null;
     },
-    load(id) {
-      if (id !== RESOLVED_MUSIC_TRACKS_MODULE_ID) {
-        return null;
-      }
-
-      return `export const soundtrackTracks = ${JSON.stringify(getMusicTracks())};`;
-    },
-    handleHotUpdate(context) {
-      if (!context.file.startsWith(musicDir + path.sep)) {
-        return;
-      }
-
-      const module = context.server.moduleGraph.getModuleById(
-        RESOLVED_MUSIC_TRACKS_MODULE_ID
-      );
-
-      if (module) {
-        context.server.moduleGraph.invalidateModule(module);
-      }
-
-      context.server.ws.send({ type: 'full-reload' });
+    load(resolvedId) {
+      if (resolvedId !== '\0' + id) return null;
+      return `export const ${exportName} = ${JSON.stringify(getValue())};`;
     },
   };
 }
 
-// https://vitejs.dev/config/
-export default defineConfig({
-  plugins: [musicTracksPlugin()],
+// Leaves out of the pages what stands between <!-- demo --> and <!-- /demo -->,
+// or in the demo what stands between <!-- online --> and <!-- /online -->.
+function leaveOut(name) {
+  const block = new RegExp(`<!-- ${name} -->.*?<!-- /${name} -->`, 'gs');
+  return {
+    name: 'leave-out',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: function (html) {
+        return html.replace(block, '');
+      },
+    },
+  };
+}
+
+// With `--mode demo` the game has no rooms and needs nothing but a web server
+// for files.
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    virtualModule('virtual:build-info', 'buildInfo', getBuildInfo),
+    leaveOut(mode === 'demo' ? 'online' : 'demo'),
+  ],
+  // The game runs in any folder of a server.
+  base: './',
+  build: {
+    // Apart from the files of public/, whose names stay the same when they change:
+    // see public/_headers.
+    assetsDir: 'build',
+    // Minifying drops the notices that the licenses of packages ask to keep.
+    license: { fileName: 'licenses.txt' },
+    rolldownOptions: { input: ['index.html', 'game.html'] },
+  },
   server: {
     host: 'localhost',
     port: 3000,
+    // The rooms run in a server of their own, see `npm run rooms`.
+    proxy: { '/rooms': { target: 'ws://localhost:8787', ws: true } },
   },
-  optimizeDeps: {
-    exclude: ['chiptune3', 'chiptune3/chiptune3.js'],
-  },
-  build: {
-    outDir: 'dist',
-  },
-});
+}));

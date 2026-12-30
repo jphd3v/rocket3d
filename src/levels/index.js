@@ -1,30 +1,37 @@
-import { level01Current } from './level-01-current.js';
-import { level02LargeCavern } from './level-02-large-cavern.js';
-import { level03SkyVault } from './level-03-sky-vault.js';
+import { filmCave } from '../film/cave.js';
+import { level09Highfall } from './level-09-highfall.js';
+import { level10Nightvein } from './level-10-nightvein.js';
+import { level11Maelstrom } from './level-11-maelstrom.js';
+import { level12Borealis } from './level-12-borealis.js';
+import { level13Solstice } from './level-13-solstice.js';
 
-export var LEVELS = [level01Current, level02LargeCavern, level03SkyVault];
-
-export var ACTIVE_LEVEL_ID = 'level1';
+// In the order of the menu, the best ones first. The numbers in the ids and
+// `created` tell in which order they were made.
+export const LEVELS = [
+  level09Highfall,
+  level10Nightvein,
+  level11Maelstrom,
+  level12Borealis,
+  level13Solstice,
+];
 
 export function hasLevelId(id) {
-  for (var i = 0; i < LEVELS.length; i++) {
-    if (LEVELS[i].id === id) {
-      return true;
-    }
-  }
+  return LEVELS.some(function (level) {
+    return level.id === id;
+  });
+}
 
-  return false;
+// The picture that stands for a level, see scripts/capture-covers.js.
+export function getCoverUrl(level) {
+  return 'assets/levels/' + level.id + '.jpg';
 }
 
 export function getLevelById(id) {
-  for (var i = 0; i < LEVELS.length; i++) {
-    if (LEVELS[i].id === id) {
-      return LEVELS[i];
-    }
-  }
-  return level01Current;
-}
-
-export function getActiveLevel(levelId) {
-  return getLevelById(levelId || ACTIVE_LEVEL_ID);
+  // Not in LEVELS, because nobody can fly there. The workers ask for it.
+  if (id === filmCave.id) return filmCave;
+  return (
+    LEVELS.find(function (level) {
+      return level.id === id;
+    }) || LEVELS[0]
+  );
 }

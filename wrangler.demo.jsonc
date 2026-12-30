@@ -1,0 +1,11 @@
+{
+  // The public demo: files only, without a Worker of its own or any storage.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rocket3d-demo",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "assets": { "directory": "dist" },
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+}

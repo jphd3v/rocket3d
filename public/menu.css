@@ -1,0 +1,1153 @@
+/* The start menu, the pause menu and the loading screen. All text begins at one
+   left edge and ends at the edge of the column; what is behind a row reaches a
+   little over both. */
+:root {
+  --edge: clamp(3.5rem, 7vw, 8.25rem);
+  --column: clamp(25.625rem, 31vw, 32.5rem);
+  /* How far the panel leans, from its top to its bottom. */
+  --slant: 12vh;
+  --panel: calc(var(--edge) + var(--column) + 2.5rem + 0.7 * var(--slant));
+  /* Arrow, value, arrow. */
+  --setting: 14.75rem;
+}
+
+#game-menu-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 210;
+  display: none;
+  background: rgba(4, 8, 12, 0.45);
+  backdrop-filter: blur(0.5rem);
+}
+
+#game-menu-overlay.start-mode,
+#game-menu-overlay.pause-mode {
+  display: block;
+}
+
+#game-menu-overlay.start-mode {
+  background: var(--ink);
+  backdrop-filter: none;
+}
+
+.start-mode .pause-only,
+.pause-mode .start-only,
+#game-menu-overlay:not(.is-duo) .duo-only,
+.start-mode .local-only,
+.is-online .local-only,
+.is-results #menu-restart-action,
+.is-results #menu-help-action,
+.is-results #menu-screen-action,
+.start-mode .room-only,
+#game-menu-overlay:not(.is-online) .room-only,
+.is-online #menu-roster,
+.pause-mode #menu-room,
+.pause-mode #menu-pilot,
+#game-menu-overlay:not(.is-online) #menu-room,
+#game-menu-overlay:not(.is-online) #menu-pilot,
+.is-paged #menu-main-view,
+.is-paged .title-logo,
+.is-paged #menu-pause-title,
+.is-paged .title-subtitle,
+#game-menu-overlay:not(.is-paged) #menu-page-title,
+#game-menu-overlay:not(.is-paged) #menu-back,
+#game-menu-overlay:not(.is-arming) #menu-loadout-view,
+#game-menu-overlay:not(.is-matching) #menu-match-view,
+#game-menu-overlay:not(.is-matching, .is-setup) .setting-hint,
+.is-matching .move-hint,
+#game-menu-overlay:not(.is-help) #menu-help-view,
+#game-menu-overlay:not(.is-about) #menu-about-view,
+#game-menu-overlay:not(.is-setup) #menu-setup-view,
+#game-menu-overlay:not(.is-mapping) #menu-buttons-view,
+#menu-buttons-view.is-asking .setup-rows,
+#menu-buttons-view:not(.is-asking) .setup-question {
+  display: none !important;
+}
+
+/* --- Panel and picture --- */
+
+.game-menu-card {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--panel);
+  padding: clamp(1.75rem, 9vh, 7.5rem) 0 clamp(1.5rem, 5vh, 3.75rem) var(--edge);
+  animation: panel-in 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.game-menu-card::before,
+.game-menu-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.game-menu-card::before {
+  background:
+    repeating-linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0.022) 0 2px,
+      transparent 2px 0.875rem
+    ),
+    linear-gradient(160deg, #15202a, var(--ink) 62%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+}
+
+.pause-mode .game-menu-card::before {
+  opacity: 0.93;
+}
+
+.game-menu-card::after {
+  background: var(--color-accent);
+  clip-path: polygon(
+    calc(100% - 0.3125rem) 0,
+    100% 0,
+    calc(100% - var(--slant)) 100%,
+    calc(100% - var(--slant) - 0.3125rem) 100%
+  );
+}
+
+@keyframes panel-in {
+  from {
+    transform: translateX(-3.75rem);
+    opacity: 0;
+  }
+}
+
+/* The film of the start menu and, on the page of a game, the picture of the
+   level. */
+#menu-film,
+#level-cover {
+  position: absolute;
+  inset: 0 0 0 calc(var(--panel) - var(--slant) - 0.25rem);
+  transition: opacity 0.35s ease;
+}
+
+#menu-film {
+  background: center/cover no-repeat;
+}
+
+.is-previewing #menu-film,
+#game-menu-overlay:not(.is-previewing) #level-cover {
+  opacity: 0;
+}
+
+#menu-film canvas,
+#level-cover img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#game-menu-overlay.is-launching {
+  pointer-events: none;
+}
+
+.is-launching .game-menu-card {
+  animation: panel-out 0.5s 0.12s cubic-bezier(0.7, 0, 0.84, 0) forwards;
+}
+
+.is-launching #menu-film,
+.is-launching #level-cover {
+  animation: picture-out 0.3s 0.48s ease forwards;
+}
+
+@keyframes panel-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes picture-out {
+  to {
+    filter: brightness(0);
+  }
+}
+
+.menu-copyright {
+  display: none;
+  position: absolute;
+  right: 1.75rem;
+  bottom: 1.375rem;
+  font-size: 0.8125rem;
+  color: rgba(255, 255, 255, 0.85);
+  text-decoration: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+.start-mode .menu-copyright {
+  display: block;
+}
+
+.menu-copyright:hover,
+.menu-copyright:focus-visible {
+  text-decoration: underline;
+}
+
+/* --- Titles --- */
+
+.game-menu-title,
+.loading-title,
+#pause-text {
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.game-menu-title {
+  font-size: clamp(2.75rem, 3.7vw, 4.25rem);
+  color: #fff;
+  white-space: nowrap;
+}
+
+.title-logo {
+  display: flex;
+  align-items: center;
+  font-size: clamp(3.5rem, 4.9vw, 5.75rem);
+  letter-spacing: -0.01em;
+}
+
+.logo-mark {
+  margin-left: 0.12em;
+  padding: 0.04em 0.16em 0.06em 0.12em;
+  color: var(--ink);
+  background: var(--color-accent);
+  transform: skewX(-10deg);
+}
+
+.logo-mark span {
+  display: block;
+  transform: skewX(10deg);
+}
+
+.title-subtitle {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+.is-results:not(.is-paged) .game-menu-title {
+  color: #ffc93c;
+}
+
+/* --- Rows --- */
+
+#menu-main-view {
+  width: var(--column);
+  margin-top: clamp(1.5rem, 6.5vh, 5rem);
+}
+
+.menu-list-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+  animation: row-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* The rows come in one after the other. */
+.menu-list-item:nth-child(2) {
+  animation-delay: 0.04s;
+}
+
+.menu-list-item:nth-child(3) {
+  animation-delay: 0.08s;
+}
+
+.menu-list-item:nth-child(n + 4) {
+  animation-delay: 0.12s;
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-1.625rem);
+  }
+}
+
+.menu-list-item::before {
+  content: '';
+  position: absolute;
+  inset: 0 -1.25rem;
+  z-index: -1;
+  transform: skewX(-10deg);
+}
+
+.menu-list-item.active {
+  color: #fff;
+}
+
+.menu-list-item.active::before {
+  background: rgba(74, 224, 138, 0.16);
+  box-shadow: inset 4px 0 var(--color-accent);
+}
+
+/* What leads somewhere is a solid plate when it is active. */
+#menu-main-view .menu-list-item,
+#menu-launch,
+#menu-back {
+  font-weight: 800;
+  font-style: italic;
+}
+
+#menu-main-view .menu-list-item.active,
+#menu-launch.active,
+#menu-back.active {
+  color: var(--ink);
+}
+
+#menu-main-view .menu-list-item.active::before,
+#menu-launch.active::before,
+#menu-back.active::before {
+  background: var(--color-accent);
+  box-shadow: 0 6px 30px rgba(74, 224, 138, 0.28);
+}
+
+#menu-main-view .menu-list-item {
+  display: grid;
+  grid-template-columns: var(--label) 1fr;
+  --label: clamp(12.75rem, 15.6vw, 17rem);
+  min-height: clamp(2.75rem, 6.4vh, 4rem);
+  font-size: clamp(1.375rem, 1.7vw, 1.875rem);
+}
+
+.start-mode #menu-main-view .menu-list-item {
+  --label: clamp(13.5rem, 16.5vw, 18.75rem);
+  min-height: clamp(3.375rem, 8vh, 5.25rem);
+  font-size: clamp(1.875rem, 2.35vw, 2.75rem);
+}
+
+.menu-note {
+  font-size: clamp(0.8125rem, 0.88vw, 1.0625rem);
+  font-weight: 700;
+  letter-spacing: var(--tracking-label);
+  opacity: 0.62;
+}
+
+/* Capitals would lead somewhere else. */
+.menu-note.is-link {
+  letter-spacing: 0;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+.active .menu-note {
+  opacity: 0.85;
+}
+
+#game-menu-warning {
+  margin-top: 0.875rem;
+  font-size: 0.8125rem;
+  color: #ffbe6e;
+}
+
+/* --- The page of a game --- */
+
+#menu-match-view,
+#menu-loadout-view {
+  width: var(--column);
+  margin-top: clamp(0.875rem, 3.2vh, 2.25rem);
+}
+
+/* Rows get lower where a long list of ships would not fit. */
+#menu-match-view,
+#menu-match-rows,
+#menu-roster {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#menu-room {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  margin-bottom: 0.875rem;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+#menu-room-pilots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  font-weight: 800;
+}
+
+#menu-launch {
+  flex: none;
+  min-height: clamp(3rem, 6.6vh, 4rem);
+  margin-bottom: clamp(0.5rem, 1.6vh, 1.125rem);
+  font-size: clamp(1.625rem, 2vw, 2.125rem);
+  color: var(--color-accent);
+}
+
+#menu-launch::before,
+#menu-back::before {
+  box-shadow: inset 0 0 0 2px rgba(74, 224, 138, 0.6);
+}
+
+#menu-launch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.setting-row {
+  flex: 0 1 clamp(2.125rem, 5.2vh, 3.125rem);
+  justify-content: space-between;
+  min-height: 1.75rem;
+}
+
+.setting-row + .setting-row::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: 1.875rem 1fr 1.875rem;
+  align-items: center;
+  align-self: stretch;
+  width: var(--setting);
+  color: #fff;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.setting > :only-child {
+  grid-column: 2;
+}
+
+#menu-pilot-name {
+  text-transform: none;
+}
+
+.name-row {
+  cursor: text;
+}
+
+.name-row input {
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 0.5rem;
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  outline: none;
+}
+
+.name-row input::placeholder {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.name-row input:focus {
+  background: rgba(10, 14, 20, 0.7);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.setting-previous,
+.setting-next {
+  align-self: stretch;
+}
+
+/* Only the look is clipped: a click next to the arrow counts as well. */
+.setting-previous::before,
+.setting-next::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.4);
+  clip-path: polygon(
+    0 50%,
+    0.625rem calc(50% - 0.4375rem),
+    0.625rem calc(50% + 0.4375rem)
+  );
+}
+
+.setting-next {
+  transform: scaleX(-1);
+}
+
+.setting-row.active .setting-previous::before,
+.setting-row.active .setting-next::before {
+  background: var(--color-accent);
+}
+
+.setting-row:disabled {
+  color: rgba(255, 255, 255, 0.82);
+  cursor: default;
+}
+
+.setting-row:disabled .setting-previous,
+.setting-row:disabled .setting-next {
+  visibility: hidden;
+}
+
+.loadout-icon {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
+.loadout-icon svg,
+.ship-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.loadout-summary {
+  display: flex;
+  justify-content: center;
+  gap: 0.875rem;
+}
+
+#menu-main-view .loadout-summary {
+  justify-content: flex-start;
+}
+
+/* --- Who flies --- */
+
+#menu-roster {
+  margin-top: clamp(0.375rem, 1.4vh, 1rem);
+  padding-top: clamp(0.375rem, 1.4vh, 1rem);
+  border-top: 2px solid rgba(255, 255, 255, 0.18);
+}
+
+.roster-head,
+.roster-row {
+  display: grid;
+  grid-template-columns: 2rem 1fr var(--setting);
+  align-items: center;
+}
+
+.has-teams .roster-head,
+.has-teams .roster-row {
+  grid-template-columns: minmax(0, 1fr) 4.875rem repeat(4, 2.5625rem);
+}
+
+.roster-row[hidden],
+.roster-team[hidden],
+.roster-seat[hidden],
+.has-teams .roster-ship,
+#menu-roster:not(.has-teams) .roster-head,
+#menu-roster:not(.has-teams) .roster-seat {
+  display: none;
+}
+
+.roster-row {
+  flex: 0 1 clamp(1.5rem, 3.5vh, 2.125rem);
+  min-height: 1.1875rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.roster-row:disabled {
+  cursor: default;
+}
+
+.roster-head {
+  flex: none;
+  height: 1.5rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.roster-team:first-child {
+  grid-column: 3;
+}
+
+.roster-pilot {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.roster-name {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--ship-color);
+}
+
+.roster-temper {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.roster-weapons {
+  display: flex;
+  justify-content: center;
+  gap: 1.125rem;
+}
+
+.has-teams .roster-weapons {
+  gap: 0.375rem;
+}
+
+.roster-weapons .loadout-icon {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.roster-seat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.ship-icon {
+  width: 1.1875rem;
+  height: 1.25rem;
+}
+
+/* --- Weapons --- */
+
+.loadout-rule {
+  margin: 0 0 0.875rem;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.loadout-row {
+  gap: 1rem;
+  min-height: clamp(2.25rem, 5.4vh, 3.125rem);
+}
+
+.loadout-row:not(.is-taken) .loadout-icon {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.loadout-row.is-taken .loadout-name {
+  font-weight: 800;
+  color: var(--weapon-color);
+}
+
+.loadout-row.is-taken::after {
+  content: 'On board';
+  margin-left: auto;
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* Beside the panel, which has no room for them. */
+#menu-loadout-sheet,
+#match-results {
+  position: absolute;
+  /* Right of the slanted edge for all that is not higher than half the window. */
+  left: calc(100% + 3.5rem + 0.45 * var(--slant));
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+#menu-loadout-sheet {
+  width: 16.875rem;
+}
+
+#match-results {
+  display: none;
+  /* What is left beside the panel, with a margin. */
+  width: min(26.25rem, 100vw - var(--panel) - 4.5rem - 0.45 * var(--slant));
+  font-weight: 700;
+}
+
+.is-results:not(.is-paged) #match-results {
+  display: block;
+}
+
+/* --- Controls and about --- */
+
+#menu-help-view,
+#menu-about-view {
+  flex: 0 1 auto;
+  width: var(--column);
+  min-height: 0;
+  margin-top: clamp(0.875rem, 3.2vh, 2.25rem);
+  display: flex;
+}
+
+.help-scroll-area {
+  width: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-bottom: 2.125rem;
+  mask-image: linear-gradient(black calc(100% - 2.75rem), transparent);
+}
+
+.help-scroll-area::-webkit-scrollbar {
+  display: none;
+}
+
+.help-section {
+  margin-bottom: 1.625rem;
+}
+
+.help-header {
+  padding-bottom: 0.4375rem;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.18);
+  font-size: 0.9375rem;
+  font-weight: 800;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+/* The names of the columns. */
+.help-header span + span {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.help-control-row,
+.help-rule-row {
+  display: grid;
+  gap: 1rem;
+  align-items: baseline;
+}
+
+.help-control-row {
+  grid-template-columns: 1fr 6rem 6rem;
+}
+
+.help-control-row:not(.help-header),
+.help-rule-row {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.help-control-row:not(.help-header) {
+  padding: 0.3125rem 0;
+}
+
+.help-rule-row {
+  grid-template-columns: 8.75rem 1fr;
+  padding: 0.5625rem 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.help-rule-row a {
+  color: #fff;
+}
+
+.help-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.help-keys {
+  display: flex;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+/* --- Setup --- */
+
+#menu-setup-view,
+#menu-buttons-view {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  width: var(--column);
+  min-height: 0;
+  margin-top: clamp(0.875rem, 3.2vh, 2.25rem);
+}
+
+.setup-rows,
+.setup-question {
+  flex: none;
+}
+
+#menu-setup-view .setting-row,
+#menu-buttons-view .setting-row {
+  min-height: 2.75rem;
+}
+
+#setup-reset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.setup-hint {
+  min-height: 2.8em;
+  padding: 0.25rem 0 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+#setup-prompt {
+  min-height: 2.4em;
+  font-size: clamp(1.375rem, 1.7vw, 1.875rem);
+  font-weight: 800;
+  line-height: 1.2;
+  color: #fff;
+}
+
+#setup-note {
+  min-height: 1.4em;
+  margin-top: 0.375rem;
+  font-size: 0.9375rem;
+  color: #ffbe6e;
+}
+
+/* The margin is room for the plate of the active row, which is wider. */
+#setup-list {
+  box-sizing: border-box;
+  width: calc(100% + 2.5rem);
+  margin: 1.125rem -1.25rem 0;
+  padding-inline: 1.25rem;
+}
+
+#menu-buttons-view .setup-row {
+  display: grid;
+  grid-template-columns: 1fr 8rem;
+  gap: 1rem;
+  width: 100%;
+  min-height: 2.25rem;
+  font-size: 0.875rem;
+  /* Clear of the fade at the end of the list. */
+  scroll-margin-bottom: 3rem;
+  animation: none;
+}
+
+.setup-row:disabled {
+  cursor: default;
+}
+
+.setup-row.is-current {
+  color: var(--color-accent);
+}
+
+/* --- Footer --- */
+
+.menu-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem 1.375rem;
+  width: calc(100% - var(--slant) - 1.5rem);
+  margin-top: auto;
+  padding-top: 0.875rem;
+}
+
+#menu-back {
+  width: auto;
+  min-height: 2.625rem;
+  gap: 0.75rem;
+  margin-right: 1.625rem;
+  font-size: 1.25rem;
+}
+
+#menu-back::before {
+  right: -1.375rem;
+}
+
+.hint-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.hint-key {
+  min-width: 0.875rem;
+  padding: 3px 0.4375rem;
+  border-radius: 0.3125rem;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.125rem;
+  text-align: center;
+  text-transform: none;
+}
+
+.active .hint-key {
+  background: rgba(10, 14, 20, 0.85);
+}
+
+#menu-gamepad-status {
+  width: 100%;
+  font-size: 0.8125rem;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+#menu-gamepad-status.is-ready {
+  visibility: hidden;
+}
+
+#menu-gamepad-status.is-unknown {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #ffbe6e;
+}
+
+/* --- Loading screen --- */
+
+#loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: var(--ink);
+}
+
+.loading-tease {
+  position: absolute;
+  inset: 0;
+  background: center/cover no-repeat;
+  animation: loading-drift 40s linear infinite alternate;
+}
+
+@keyframes loading-drift {
+  to {
+    transform: scale(1.12);
+  }
+}
+
+.loading-bg {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    10deg,
+    var(--ink) 8%,
+    rgba(10, 14, 20, 0.72) 30%,
+    rgba(10, 14, 20, 0.1) 62%
+  );
+}
+
+.loading-content {
+  position: absolute;
+  left: var(--edge);
+  bottom: clamp(2.5rem, 9vh, 6.875rem);
+  width: min(35rem, calc(100vw - 2 * var(--edge)));
+}
+
+.loading-title {
+  margin-bottom: 1.25rem;
+  font-size: clamp(2.75rem, 5.4vw, 6.25rem);
+  color: #fff;
+}
+
+.progress-row {
+  display: flex;
+  align-items: center;
+  gap: 1.125rem;
+}
+
+.progress-bar {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  gap: 0.25rem;
+  height: 0.875rem;
+}
+
+.progress-segment {
+  background: rgba(255, 255, 255, 0.2);
+  transform: skewX(-10deg);
+}
+
+.progress-segment.is-active {
+  background: var(--color-accent);
+}
+
+.progress-text {
+  min-width: 3rem;
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+}
+
+.loading-details {
+  margin-top: 0.625rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.loading-hint {
+  margin-top: 1.5rem;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #fff;
+}
+
+#loading-mode {
+  margin-right: 0.5rem;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+.loading-controls {
+  margin-top: 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+#loading-warning {
+  margin-top: 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #ffbe6e;
+}
+
+#loading-warning::first-letter {
+  text-transform: uppercase;
+}
+
+#loading-warning:empty {
+  display: none;
+}
+
+#loading-back {
+  display: inline-block;
+  margin-top: 1.125rem;
+  color: #fff;
+}
+
+#family-form {
+  display: none;
+  grid-template-columns: 8.125rem 16.25rem;
+  align-items: center;
+  gap: 0.875rem 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+#family-form input {
+  box-sizing: border-box;
+  padding: 0.5625rem 0.75rem;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(10, 14, 20, 0.7);
+  color: #fff;
+  font-size: 1.125rem;
+  font-weight: 600;
+  outline: none;
+}
+
+#family-form input:focus {
+  border-color: var(--color-accent);
+}
+
+#family-form button {
+  grid-column: 2;
+  padding: 0.625rem 0;
+  border: 0;
+  background: var(--color-accent);
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+#loading-screen.is-asking #family-form {
+  display: grid;
+}
+
+.is-asking .loading-title,
+.is-asking .progress-row,
+.is-asking .loading-details,
+.is-broken .progress-row,
+.is-broken .loading-details {
+  display: none;
+}
+
+/* Eight ships and their teams need the height of a small screen. */
+@media (max-height: 780px) {
+  .is-matching .game-menu-card {
+    padding-top: 1.875rem;
+  }
+
+  .is-matching #menu-page-title {
+    font-size: 2.5rem;
+  }
+}
+
+/* A browser window on a small laptop is lower still. */
+@media (max-height: 690px) {
+  .is-matching .game-menu-card {
+    padding-top: 1rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .is-matching #menu-page-title {
+    font-size: 2rem;
+  }
+
+  #menu-match-view {
+    margin-top: 0.75rem;
+  }
+
+  #menu-launch {
+    min-height: 2.5rem;
+  }
+
+  .setting-row {
+    min-height: 1.5rem;
+  }
+
+  .loadout-row {
+    min-height: 2rem;
+  }
+
+  .pause-mode #menu-main-view .menu-list-item {
+    min-height: 2.375rem;
+  }
+
+  .start-mode #menu-main-view .menu-list-item {
+    min-height: 2.75rem;
+    font-size: 1.75rem;
+  }
+}

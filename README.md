@@ -6,127 +6,105 @@ original open-source implementation rebuilt as a fully 3D WebGL game: pixel
 becomes voxel, and the player flies a small rocket through cave systems,
 chambers, and destructible underground spaces.
 
-The current version is an early engine-focused release. The goal is to make the
-core voxel world feel worth flying through before adding progression, scoring,
-or campaign structure.
+![Three rockets fight over a mountain lake, with an explosion between them](docs/images/highfall.jpg)
 
-![in-game](image.png)
+**[Play it in your browser](https://rocket3d-demo.jphd3v.workers.dev)**. It needs a computer with a keyboard
+or, better, a gamepad. There is nothing to install and no account.
 
-## Current Focus
+The first version was mostly an engine. The goal was to make the voxel world
+feel worth flying through before adding anything else. Now there is a game in it
+too: five-minute dogfights with up to eight rockets. The best part of the old
+games was playing against other people, so you can share the screen with a
+friend. The computer flies the other rockets.
 
-- Third-person rocket flight through large voxel cave spaces
-- Deterministic voxel terrain with chunk streaming
-- Runtime terrain destruction and remeshing
-- Collision against generated and modified terrain
-- Mid/far LOD terrain rendering for larger spaces
-- Basic weapons, AI opponents, particles, flames, sound effects, and tracker
-  music playback
-- Decorative cave detail
+## Levels
 
-## What's Broken / What's Next
+The picture above is Highfall, a tall valley of gorges and waterfalls. These are
+the other four:
 
-The game is nowhere near complete. The biggest rough edges right now are LOD
-presentation and loading - placeholder geometry and preview chunks can look
-like bugs when they pop up near the player.
+<p align="center">
+  <img src="docs/images/nightvein.jpg" width="400" alt="Nightvein: a dark cave with a lake of glowing crystals">
+  <img src="docs/images/maelstrom.jpg" width="400" alt="Maelstrom: rockets circle a giant whirlpool in the eye of a storm">
+  <img src="docs/images/borealis.jpg" width="400" alt="Borealis: a frozen valley under northern lights and a ringed planet">
+  <img src="docs/images/solstice.jpg" width="400" alt="Solstice: a valley in spring, with a machine of golden rings">
+</p>
 
-- **LOD visual contract**: define explicit roles, distance ranges, and
-  replacement rules for each LOD layer so preview blocks never draw inside
-  loaded chunks near the player.
-- **Startup loading**: stop showing coarse preview geometry where the player
-  can immediately fly into it.
-- **Sky openings**: make them convincing carved geometry instead of sky cards
-  the player can approach from the side.
-- **Cave lighting**: tune ambient, sun, fog, and material brightness per level
-  so ceilings and hazards read clearly.
-- **Navigation landmarks**: add obvious anchors (pillars, arches, platforms) to
-  large chambers.
-- **Material variety**: break up the "single green cave" look with stronger
-  contrast between floor, wall, and ceiling surfaces.
+## Features
+
+- Everything can be shot apart. Rubble piles up, cut-off rock and trees fall, and
+  plants catch fire
+- Free flight with inertia, turbo, crash damage and smoke
+- Bullets and flares, and three specials that you pick before the fight: from
+  homing missiles and mines to a black hole that eats the cave around it
+- Everybody for themselves, up to four teams, or two teams that fight over bases
+- Wind, portals, lava, whirlpools and storms that change how you fly
+- A hand-painted look with brush strokes, ink outlines and speed lines
+- Music and sounds made up by the game as you fly, without any recordings
+
+<p align="center">
+  <img src="docs/images/split-screen.jpg" width="400" alt="Two players side by side on a split screen">
+  <img src="docs/images/menu.jpg" width="400" alt="The start menu: a red rocket hunts a blue one through a cave with a waterfall">
+</p>
 
 ## Controls
 
-### Player Controls
+A gamepad is the best way to play. These are the names of the Xbox buttons:
 
-- **Arrow keys**: pitch and roll
-- **Space**: thrust
-- **X**: fire current weapon
-- **C**: cycle weapons
-- **Y**: toggle crosshair
-- **Z**: cycle camera perspective
-- **W/A/S/D**: adjust camera height/orbit
-- **P**: pause
-- **R**: reset camera
-- **F**: fullscreen
-- **H**: toggle HUD
-- **M**: cycle music (**Shift+M**: cycle reverse)
-- **N**: toggle sound effects
-- **I**: toggle AI
+|                         | Keyboard   | Gamepad      |
+| ----------------------- | ---------- | ------------ |
+| Pitch and roll          | Arrow keys | Left stick   |
+| Thrust                  | Space      | RT           |
+| Turbo                   | Shift      | LT           |
+| Bullets                 | X          | A            |
+| Special weapon          | C          | B            |
+| Next special            | V          | X            |
+| Flares against missiles | E          | LB           |
+| Pause / menu            | P / Esc    | Start / Back |
 
-### Debug & Developer Controls
+CONTROLS in the menu shows the rest. Browsers see a gamepad only after you press a
+button on it, and keep the sound off until you press a key or click once.
 
-- **T**: toggle dev statistics overlay
-- **B**: toggle chunk boundaries
-- **0 / 1 / 2 / 3**: toggle individual LOD levels
-- **L**: cycle LOD debug mode: normal, identity colors, wireframe, disabled
-- **O**: show LOD shell statistics
+I play with a PlayStation 4 controller and an 8BitDo Pro 2 in Firefox. If yours
+has its buttons in the wrong places, change them in the menu under SETUP.
 
-Gamepad support is experimental. It has only been tested with one controller in
-Firefox, where the browser exposes raw input mappings; Chrome or other
-controllers may need mapping adjustments in `src/controls.js`.
+Explosions and lightning flash. Be careful if flashing light can give you seizures.
 
-## Development
+## Running it yourself
+
+You need [Node.js](https://nodejs.org) in the version that `.nvmrc` names, or a
+later one.
 
 ```sh
 npm install
 npm run dev
 ```
 
-Useful commands:
+The project uses Three.js, Vite, JavaScript modules and Web Workers.
 
-```sh
-npm run build
-npm run lint
-npm run format
-npm run preview
-```
+- [Architecture](docs/architecture.md): how the world, the picture, the game and
+  the sound work
+- [Hosting](docs/hosting.md): how to put the game on a server, also with online
+  play for you and your friends
+- [Glossary](docs/glossary.md): the words that the code uses
 
-The project uses Three.js, Vite, JavaScript modules, Web Workers, and procedural
-voxel terrain generation.
+## Development & Disclaimer
 
-## Browser Terrain Cache
-
-Rocket3D keeps a browser-local terrain cache for generated chunk and LOD mesh
-data, so repeat visits can reuse deterministic terrain instead of rebuilding
-everything from scratch. The cache is treated as an optimization, not as a
-gameplay dependency: startup may load from it, but normal flight-time chunk
-streaming still prioritizes fresh worker generation so nearby full-detail
-terrain, collision, and destruction stay responsive.
-
-If the cache is missing, stale, cleared, or unavailable, the game falls back to
-normal terrain generation. To clear the terrain cache for the current browser
-origin, start the game with `?clearTerrainCache=1`.
+This project was developed largely through AI-assisted coding workflows, driven by
+a clear vision of what I wanted to create. It is a hobby project, not a hardened
+product, and surely still has bugs.
 
 ## License and copyright
 
-Rocket3D is released under the **GNU Affero General Public License v3.0**. See `LICENSE.txt` for the full text.
+Rocket3D is released under the **GNU Affero General Public License v3.0**. See
+[LICENSE.txt](LICENSE.txt) for the full text.
 
-Copyright 2026 JPH.
+Copyright 2026 onwards JPH.
 
-**NO WARRANTY**: This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+**NO WARRANTY**: This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE.
 
-The source code is available at: [https://github.com/jphd3v/rocket3d](https://github.com/jphd3v/rocket3d)
-
-The bundled music is permissively-licensed tracker music downloaded from https://modarchive.org. Kudos to Drozerix, Kokesz, K. Jose, and JAM for releasing their music for the public! See `public/music/README.md` for technical notes.
-
-| Track               | File                              | Author   | License       | Link                                                                                     |
-| ------------------- | --------------------------------- | -------- | ------------- | ---------------------------------------------------------------------------------------- |
-| A Winter Kiss       | `a_winter_kiss.xm`                | Drozerix | Public Domain | [modarchive.org](https://modarchive.org/index.php?request=view_by_moduleid&query=174546) |
-| Cabin Fever         | `cabin_fever.xm`                  | Drozerix | Public Domain | [modarchive.org](https://modarchive.org/index.php?request=view_by_moduleid&query=174833) |
-| Chica-pop!          | `drozerix_-_chica-pop!.xm`        | Drozerix | Public Domain | [modarchive.org](https://modarchive.org/index.php?request=view_by_moduleid&query=189433) |
-| War Path            | `drozerix_-_war_path.xm`          | Drozerix | Public Domain | [modarchive.org](https://modarchive.org/index.php?request=view_by_moduleid&query=190185) |
-| Mecanum Overdrive   | `drozerix_-_mecanum_overdrive.xm` | Drozerix | Public Domain | [modarchive.org](https://modarchive.org/index.php?request=view_by_moduleid&query=175349) |
-| natural_vision      | `natural.xm`                      | Kokesz   | Public Domain | [modarchive.org](https://modarchive.org/index.php?request=view_by_moduleid&query=174357) |
-| Enemy Influx        | `k_jose_-_enemy_influx.s3m`       | K. Jose  | CC0           | [modarchive.org](https://modarchive.org/index.php?request=view_by_moduleid&query=190562) |
-| Dangerous Radiation | `dangeradiation.xm`               | JAM      | Public Domain | [modarchive.org](https://modarchive.org/index.php?request=view_by_moduleid&query=169047) |
-| Crush               | `drozerix_-_crush.xm`             | Drozerix | Public Domain | [modarchive.org](https://modarchive.org/index.php?request=view_by_moduleid&query=179581) |
-| Reloaded insanity.  | `drozerix_-_reloaded_insanity.xm` | Drozerix | Public Domain | [modarchive.org](https://modarchive.org/index.php?request=view_by_moduleid&query=177968) |
+The game is built with [three.js](https://threejs.org) and
+[stats.js](https://github.com/mrdoob/stats.js) (MIT License). The typeface is
+[Exo 2](https://github.com/googlefonts/Exo-2.0), copyright 2013 The Exo 2 Project
+Authors, under the [SIL Open Font License 1.1](public/assets/fonts/LICENSE.txt).

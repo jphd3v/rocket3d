@@ -1,0 +1,10 @@
+# Hooks run outside an interactive shell, so select the Node version from .nvmrc.
+[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" && nvm use --silent
+npm run guard -- --staged
+npm run lint:oxlint
+if command -v betterleaks >/dev/null; then
+  git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ |
+    betterleaks stdin --git-diff --redact --no-banner
+else
+  echo "Warning: no secret scan, because Betterleaks is missing (brew install betterleaks)." >&2
+fi

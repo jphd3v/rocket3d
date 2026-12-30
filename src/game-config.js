@@ -1,224 +1,148 @@
-import { hasLevelId } from './levels/index.js';
+import { MAX_SHIPS } from './game/liveries.js';
+import { completeTeams, getSeatTeams, getTeamChoice } from './game/teams.js';
+import { getLevelById, hasLevelId, LEVELS } from './levels/index.js';
+import { MODES, ROOM_NAME } from './net/protocol.js';
+import { storage } from './storage.js';
 
-export const DEFAULT_GAME_CONFIG = {
-  levelId: 'level1',
-  seed: 'rocket3d-dev-seed-01',
+// The public demo has no server for them.
+export const HAS_ROOMS = import.meta.env.MODE !== 'demo';
+
+const DEFAULT_GAME_CONFIG = {
+  // 'dogfight' for a match of everybody for themselves, 'teams' for one between
+  // teams, 'bases' for two teams that hold places in the level, not in a room,
+  // 'coop' for all players of a room in one team against the computer's ships, or
+  // 'free' for flying around without a match.
+  mode: 'dogfight',
+  // With bases, whether each team begins with one or all of them are free.
+  hasHomes: true,
+  // Two share the screen.
+  players: 1,
+  // How many ships the computer flies. In a room it leaves the seats of these to
+  // players who come.
+  rivals: 3,
+  // The name of the room to fly in with others, or null.
+  room: null,
+  levelId: LEVELS[0].id,
 };
+const MOST_LUCK = 9999;
+const LAST_GAME_KEY = 'rocket3d.lastGame.v1';
+// Where everybody meets who has no link to another one.
+export const FAMILY_ROOM = 'family';
 
-export const MAX_GAME_SEED_LENGTH = 64;
-
-export const START_POSITION = { x: 160, y: 160, z: 160 };
-export const INITIAL_LOAD_RADIUS = 2;
-export const STREAM_LOAD_RADIUS = 3;
-export const STARTUP_WARMUP_RADIUS = 5;
-export const STARTUP_WARMUP_BUDGET_MS = 30000;
-export const STARTUP_MID_LOD_PRIORITY_CHUNKS = 3600;
-export const STARTUP_MID_LOD_BUDGET_MS = 90000;
-export const STARTUP_FAR_SHELL_PRIORITY_SHELLS = 1;
-export const STARTUP_FAR_SHELL_BUDGET_MS = 8000;
-export const SOUNDTRACK_VOLUME = 0.16;
-
-function sanitizeGameSeed(seed) {
-  var source = String(seed == null ? '' : seed);
-  var chars = [];
-  var previousWasSpace = false;
-  var i;
-  var code;
-  var ch;
-
-  for (i = 0; i < source.length; i++) {
-    code = source.charCodeAt(i);
-    if (code < 32 || code === 127) {
-      if (!previousWasSpace) {
-        chars.push(' ');
-        previousWasSpace = true;
-      }
-      continue;
-    }
-
-    ch = source.charAt(i);
-    chars.push(ch);
-    previousWasSpace = ch === ' ';
-  }
-
-  var normalized = chars.join('').trim();
-
-  if (normalized.length > MAX_GAME_SEED_LENGTH) {
-    normalized = normalized.slice(0, MAX_GAME_SEED_LENGTH);
-  }
-
-  return normalized;
+// Decides which weapons the computer-flown ships carry, see game/tempers.js.
+export function drawLuck() {
+  return Math.floor(Math.random() * MOST_LUCK);
 }
 
-export function normalizeGameSeed(seed) {
-  var normalized = sanitizeGameSeed(seed);
-
-  return normalized || DEFAULT_GAME_CONFIG.seed;
-}
-
-export function normalizeGameLevelId(levelId) {
-  var normalized = String(levelId == null ? '' : levelId).trim();
-
-  if (hasLevelId(normalized)) {
-    return normalized;
-  }
-
-  return DEFAULT_GAME_CONFIG.levelId;
-}
-
-export function normalizeGameConfig(config) {
-  var source = config || {};
-
+// The fewest and the most ships that the computer can fly. A room has at least two
+// seats for players, who may also wait there for each other.
+export function getRivalLimits(mode, playerCount, isOnline) {
+  const seats = isOnline ? 2 : playerCount;
+  const leastOfMode = { free: 0, coop: 1 };
   return {
-    levelId: normalizeGameLevelId(source.levelId),
-    seed: normalizeGameSeed(source.seed),
+    least: leastOfMode[mode] ?? Math.max(0, 2 - seats),
+    most: MAX_SHIPS - seats,
   };
 }
 
-export function hasExplicitGameConfigInUrl(locationSearch) {
-  if (locationSearch == null && typeof window === 'undefined') {
-    return false;
-  }
-
-  var params = new URLSearchParams(
-    locationSearch != null ? locationSearch : window.location.search
-  );
-
-  return params.has('level') || params.has('seed');
+function readRivalCount(params, { mode, players, room }) {
+  const { least, most } = getRivalLimits(mode, players, room !== null);
+  const count = Number.parseInt(params.get('rivals'), 10);
+  if (Number.isNaN(count)) return Math.min(DEFAULT_GAME_CONFIG.rivals, most);
+  return Math.min(Math.max(count, least), most);
 }
 
-export function formatGameConfigWarnings(warnings) {
-  if (!Array.isArray(warnings) || warnings.length === 0) {
-    return '';
-  }
-
-  return warnings.join(' ');
+// One letter for each ship, players first.
+function readTeams(params, { mode, players, rivals }) {
+  const choice = getTeamChoice({ mode });
+  const letters = params.get('teams') || '';
+  const teams = Array.from({ length: players + rivals }, function (_, i) {
+    return choice.includes(letters[i]) ? letters[i] : null;
+  });
+  return completeTeams(teams, players);
 }
 
-export function parseGameConfigFromUrl(locationSearch) {
-  if (locationSearch == null && typeof window === 'undefined') {
-    return {
-      config: normalizeGameConfig(DEFAULT_GAME_CONFIG),
-      warnings: [],
-      clearTerrainCache: false,
-    };
+function readMode(params, { mode, room, levelId }) {
+  const wanted = params.get('mode');
+  if (wanted === 'bases') {
+    return !room && getLevelById(levelId).bases ? 'bases' : 'teams';
   }
+  // At one computer the players pick their teams.
+  if (wanted === 'coop' && !room) return 'teams';
+  return MODES.includes(wanted) ? wanted : mode;
+}
 
-  var params = new URLSearchParams(
-    locationSearch != null ? locationSearch : window.location.search
-  );
-  var warnings = [];
-  var rawLevelId = params.get('level');
-  var rawSeed = params.get('seed');
-  var normalizedLevelId = DEFAULT_GAME_CONFIG.levelId;
-  var normalizedSeed = DEFAULT_GAME_CONFIG.seed;
-  var trimmedLevelId;
-  var trimmedSeed;
-  var sanitizedSeed;
+// Reads from the URL who flies and where. When it names neither level nor room,
+// `isChosen` is false, and the rest is what the player chose the last time.
+export function readGameConfig() {
+  let params = new URLSearchParams(window.location.search);
+  if (!HAS_ROOMS) params.delete('room');
+  const isChosen = params.has('level') || params.has('room');
+  if (!isChosen) {
+    params = new URLSearchParams(storage.read(LAST_GAME_KEY) || '');
+  }
+  const config = { ...DEFAULT_GAME_CONFIG, isChosen, warnings: [] };
 
-  if (rawLevelId != null) {
-    trimmedLevelId = String(rawLevelId).trim();
-    if (hasLevelId(trimmedLevelId)) {
-      normalizedLevelId = trimmedLevelId;
-    } else {
-      warnings.push(
-        'Invalid level "' +
-          trimmedLevelId +
-          '" in URL. Using default ' +
-          DEFAULT_GAME_CONFIG.levelId +
-          '.'
+  if (params.get('players') === '2') config.players = 2;
+  if (params.has('room')) {
+    const room = params.get('room').trim().toLowerCase();
+    if (ROOM_NAME.test(room)) Object.assign(config, { room, players: 1 });
+    else {
+      config.warnings.push('The name of a room has only letters and digits.');
+    }
+  }
+  if (params.has('level')) {
+    const levelId = params.get('level').trim();
+    if (hasLevelId(levelId)) {
+      config.levelId = levelId;
+    } else if (isChosen) {
+      config.warnings.push(
+        `There is no level "${levelId}". Using ${config.levelId}.`
       );
     }
   }
-
-  if (rawSeed != null) {
-    trimmedSeed = String(rawSeed).trim();
-    sanitizedSeed = sanitizeGameSeed(rawSeed);
-
-    if (sanitizedSeed) {
-      normalizedSeed = sanitizedSeed;
-
-      if (sanitizedSeed !== trimmedSeed) {
-        warnings.push(
-          'Invalid seed in URL was normalized to "' + sanitizedSeed + '".'
-        );
-      }
-    } else {
-      warnings.push(
-        'Invalid seed in URL. Using default ' + DEFAULT_GAME_CONFIG.seed + '.'
-      );
-    }
-  }
-
-  return {
-    config: normalizeGameConfig({
-      levelId: normalizedLevelId,
-      seed: normalizedSeed,
-    }),
-    warnings: warnings,
-    clearTerrainCache: params.get('clearTerrainCache') === '1',
-  };
+  config.mode = readMode(params, config);
+  config.hasHomes = params.get('homes') !== 'no';
+  config.rivals = readRivalCount(params, config);
+  config.teams = config.room ? getSeatTeams(config) : readTeams(params, config);
+  config.luck = params.get('luck') || drawLuck();
+  return config;
 }
 
-export function getGameConfigFromUrl(locationSearch) {
-  return parseGameConfigFromUrl(locationSearch).config;
+// The address for others who want to join a room. All but the room is for the one
+// who comes first.
+export function getInviteLink(config) {
+  const { room, mode, rivals, levelId } = config;
+  const params = new URLSearchParams({ room, mode, rivals, level: levelId });
+  return new URL('.?' + params, window.location.href).href;
 }
 
-export function shouldClearTerrainCacheFromUrl(locationSearch) {
-  return parseGameConfigFromUrl(locationSearch).clearTerrainCache;
+export function leaveGame() {
+  window.location.href = '?';
 }
 
-export function buildGameUrl(config, locationInfo) {
-  var sourceLocation =
-    locationInfo || (typeof window !== 'undefined' ? window.location : null);
-  var params = new URLSearchParams(
-    sourceLocation && sourceLocation.search ? sourceLocation.search : ''
-  );
-  var normalized = normalizeGameConfig(config);
-  var shouldClearTerrainCache = Boolean(
-    config && config.clearTerrainCache === true
-  );
-  var path =
-    sourceLocation && sourceLocation.pathname ? sourceLocation.pathname : '/';
-  var hash = sourceLocation && sourceLocation.hash ? sourceLocation.hash : '';
-
-  params.delete('clearTerrainCache');
-  if (shouldClearTerrainCache) {
-    params.set('clearTerrainCache', '1');
-  }
-  params.set('level', normalized.levelId);
-  params.set('seed', normalized.seed);
-
-  return path + '?' + params.toString() + hash;
+function setCrew(params, { mode, hasHomes, rivals, teams }) {
+  params.set('mode', mode);
+  params.set('homes', hasHomes ? 'yes' : 'no');
+  params.set('rivals', rivals);
+  params.set('teams', teams.join(''));
 }
 
-export function restartGame(config) {
-  if (typeof window === 'undefined' || !window.location) {
-    return;
-  }
-
-  window.location.href = buildGameUrl(config, window.location);
+// Has the start menu begin with this game the next time.
+export function rememberGame(config) {
+  const params = new URLSearchParams({ level: config.levelId });
+  setCrew(params, config);
+  storage.write(LAST_GAME_KEY, params);
 }
 
-export function createRandomGameSeed(length) {
-  var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  var targetLength =
-    typeof length === 'number' && length > 0 ? Math.floor(length) : 8;
-  var chars = [];
-  var values = new Uint32Array(targetLength);
-  var i;
-
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(values);
-    for (i = 0; i < targetLength; i++) {
-      chars.push(alphabet.charAt(values[i] % alphabet.length));
-    }
-    return chars.join('');
-  }
-
-  for (i = 0; i < targetLength; i++) {
-    chars.push(alphabet.charAt(Math.floor(Math.random() * alphabet.length)));
-  }
-
-  return chars.join('');
+// Reloads the page with another level, or others who fly.
+export function startGame(config) {
+  const params = new URLSearchParams(window.location.search);
+  if (config.room) params.set('room', config.room);
+  else params.delete('room');
+  params.set('players', config.players);
+  setCrew(params, config);
+  params.set('luck', config.luck);
+  params.set('level', config.levelId);
+  window.location.href = '?' + params;
 }

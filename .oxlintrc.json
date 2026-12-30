@@ -1,0 +1,10 @@
+{
+  "plugins": ["oxc", "import"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": ["dist/**", "output/**", ".local/**", ".wrangler/**"],
+  "rules": {
+    "oxc/no-accumulating-spread": "error",
+    "import/no-cycle": "error",
+    "complexity": ["error", 25]
+  }
+}

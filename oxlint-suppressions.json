@@ -1,0 +1,32 @@
+{
+  "src/levels/level-09-highfall.js": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/levels/level-11-maelstrom.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/levels/level-12-borealis.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/levels/level-13-solstice.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/world/light-baker.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/world/mesher.js": {
+    "complexity": {
+      "count": 1
+    }
+  }
+}

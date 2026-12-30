@@ -1,433 +1,268 @@
 import {
-  BUTTON,
   AXIS,
-  buttonValue,
-  buttonPressed,
-  applyDeadzone,
+  BUTTON,
+  getButtonName,
   getConnectedGamepad,
-  getGamepadProfile,
+  getSeatedGamepads,
+  hasStandardMapping,
+  isPressed,
+  readAxis,
+  readButton,
 } from './gamepad.js';
+import { getPilotSettings } from './pilot-settings.js';
 
-const ONE_SHOT_INPUT_KEYS = [
-  'cycleWeapon',
-  'toggleBoundaries',
-  'toggleMusic',
-  'toggleMusicReverse',
-  'toggleSfx',
-  'toggleAi',
-  'toggleFullscreen',
-  'cameraReset',
-  'cyclePerspective',
-  'cyclePerspectivePrev',
-  'toggleHud',
-  'toggleHelp',
-  'toggleCrosshair',
-  'toggleDevMode',
-  'toggleMenu',
-  'forceOptions',
-  'toggleLod0',
-  'toggleLod1',
-  'toggleLod2',
-  'toggleLod3',
-  'toggleLodAll',
-  'toggleLodDebug',
+// What each key does. The first group lasts as long as the key is held.
+const HELD_KEYS = {
+  Space: 'thrust',
+  ShiftLeft: 'turbo',
+  ShiftRight: 'turbo',
+  KeyX: 'fire',
+  KeyC: 'fireSpecial',
+  KeyE: 'flares',
+  KeyQ: 'drill',
+  KeyG: 'foam',
+  ArrowUp: 'pitchDown',
+  ArrowDown: 'pitchUp',
+  ArrowLeft: 'rollLeft',
+  ArrowRight: 'rollRight',
+  KeyW: 'cameraHeightUp',
+  KeyS: 'cameraHeightDown',
+  KeyA: 'cameraOrbitLeft',
+  KeyD: 'cameraOrbitRight',
+};
+const PRESSED_KEYS = {
+  KeyV: 'nextSpecial',
+  KeyB: 'previousSpecial',
+  KeyL: 'swapSpecial',
+  KeyM: 'toggleMusic',
+  KeyN: 'toggleSfx',
+  KeyR: 'cameraReset',
+  KeyZ: 'cyclePerspective',
+  KeyU: 'toggleHud',
+  KeyY: 'toggleCrosshair',
+  KeyT: 'toggleDevMode',
+  KeyH: 'toggleHelp',
+  KeyP: 'togglePause',
+  Escape: 'toggleMenu',
+};
+// What each button of the gamepad does, with the words for the player. Where
+// two buttons do the same, the first one is shown. Weapons are where flight
+// games have them. The flares are on a shoulder, because nobody lets go of the
+// stick with a missile behind. Nothing is left on a usual gamepad for the drill
+// beam and the foam gun, so they work once the player gives them a button.
+export const PAD_BUTTONS = [
+  { button: BUTTON.RT, action: 'thrust', label: 'Thrust' },
+  { button: BUTTON.LT, action: 'turbo', label: 'Turbo' },
+  { button: BUTTON.RB, action: 'brake', label: 'Brake' },
+  { button: BUTTON.A, action: 'fire', label: 'Bullets' },
+  { button: BUTTON.B, action: 'fireSpecial', label: 'Special weapon' },
+  { button: BUTTON.LB, action: 'flares', label: 'Flares' },
+  { button: BUTTON.Drill, action: 'drill', label: 'Drill beam' },
+  { button: BUTTON.Foam, action: 'foam', label: 'Foam gun' },
+  { button: BUTTON.X, action: 'nextSpecial', label: 'Switch special' },
+  { button: BUTTON.DPadRight, action: 'nextSpecial', label: 'Next special' },
+  {
+    button: BUTTON.DPadLeft,
+    action: 'previousSpecial',
+    label: 'Previous special',
+  },
+  { button: BUTTON.Y, action: 'swapSpecial', label: 'New special at a pad' },
+  { button: BUTTON.DPadDown, action: 'reverseView', label: 'Look back' },
+  { button: BUTTON.DPadUp, action: 'cyclePerspective', label: 'Change camera' },
+  { button: BUTTON.RightStick, action: 'cameraReset', label: 'Reset camera' },
+  { button: BUTTON.Start, action: 'togglePause', label: 'Pause' },
+  { button: BUTTON.Back, action: 'toggleMenu', label: 'Menu' },
+];
+const SCROLLING_KEYS = [
+  'Space',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
 ];
 
-function createEmptyInputs() {
-  return {
-    rollLeft: 0,
-    rollRight: 0,
-    pitchDown: 0,
-    pitchUp: 0,
-    thrust: 0,
-    brake: 0,
-    fire: 0,
-    cycleWeapon: 0,
-    toggleBoundaries: 0,
-    toggleMusic: 0,
-    toggleMusicReverse: 0,
-    toggleSfx: 0,
-    toggleAi: 0,
-    toggleFullscreen: 0,
-    cameraZoomIn: 0,
-    cameraZoomOut: 0,
-    cameraOrbitLeft: 0,
-    cameraOrbitRight: 0,
-    cameraHeightUp: 0,
-    cameraHeightDown: 0,
-    cameraReset: 0,
-    cyclePerspective: 0,
-    cyclePerspectivePrev: 0,
-    toggleHud: 0,
-    toggleHelp: 0,
-    toggleCrosshair: 0,
-    toggleDevMode: 0,
-    toggleMenu: 0,
-    forceOptions: 0,
-    toggleLod0: 0,
-    toggleLod1: 0,
-    toggleLod2: 0,
-    toggleLod3: 0,
-    toggleLodAll: 0,
-    toggleLodDebug: 0,
-    toggleReverseView: 0,
-  };
-}
+// Values from 0 to 1.
+const HELD_ACTIONS = [
+  'thrust',
+  'brake',
+  'turbo',
+  'fire',
+  'fireSpecial',
+  'flares',
+  'drill',
+  'foam',
+  'pitchDown',
+  'pitchUp',
+  'rollLeft',
+  'rollRight',
+  'cameraHeightUp',
+  'cameraHeightDown',
+  'cameraOrbitLeft',
+  'cameraOrbitRight',
+  'reverseView',
+];
+// 1 in the one poll that follows the press.
+const PRESSED_ACTIONS = [
+  'nextSpecial',
+  'previousSpecial',
+  'swapSpecial',
+  'toggleMusic',
+  'toggleSfx',
+  'cameraReset',
+  'cyclePerspective',
+  'toggleHud',
+  'toggleCrosshair',
+  'toggleDevMode',
+  'toggleHelp',
+  'togglePause',
+  'toggleMenu',
+];
 
-function isEditableTarget(target) {
-  if (!target || typeof target !== 'object') {
-    return false;
-  }
+// They have to be let go after a pause, because the buttons that close a menu
+// are the same.
+const TRIGGERS = ['fire', 'fireSpecial', 'flares', 'drill', 'foam'];
 
-  if (target.isContentEditable) {
-    return true;
-  }
-
-  var tagName = typeof target.tagName === 'string' ? target.tagName : '';
-
-  return (
-    tagName === 'INPUT' ||
-    tagName === 'TEXTAREA' ||
-    tagName === 'SELECT' ||
-    tagName === 'BUTTON'
-  );
-}
-
-function keydown(heldInputs, oneShotInputs, event) {
-  if (event.altKey || event.repeat) {
-    return;
-  }
-
-  if (isEditableTarget(event.target) && event.code !== 'Escape') {
-    return;
-  }
-
-  switch (event.code) {
-    case 'Space':
-      heldInputs.thrust = 1;
-      event.preventDefault();
-      break;
-
-    case 'KeyX':
-      heldInputs.fire = 1;
-      event.preventDefault();
-      break;
-
-    case 'KeyB':
-      oneShotInputs.toggleBoundaries = 1;
-      break;
-
-    case 'KeyM':
-      if (event.shiftKey) {
-        oneShotInputs.toggleMusicReverse = 1;
-      } else {
-        oneShotInputs.toggleMusic = 1;
-      }
-      break;
-
-    case 'KeyN':
-      oneShotInputs.toggleSfx = 1;
-      break;
-
-    case 'KeyI':
-      oneShotInputs.toggleAi = 1;
-      break;
-
-    case 'KeyF':
-      oneShotInputs.toggleFullscreen = 1;
-      break;
-
-    case 'ArrowUp':
-      heldInputs.pitchDown = 1;
-      event.preventDefault();
-      break;
-
-    case 'ArrowDown':
-      heldInputs.pitchUp = 1;
-      event.preventDefault();
-      break;
-
-    case 'ArrowLeft':
-      heldInputs.rollLeft = 1;
-      event.preventDefault();
-      break;
-
-    case 'ArrowRight':
-      heldInputs.rollRight = 1;
-      event.preventDefault();
-      break;
-
-    case 'KeyW':
-      heldInputs.cameraHeightUp = 1;
-      break;
-
-    case 'KeyA':
-      heldInputs.cameraOrbitLeft = 1;
-      break;
-
-    case 'KeyS':
-      heldInputs.cameraHeightDown = 1;
-      break;
-
-    case 'KeyD':
-      heldInputs.cameraOrbitRight = 1;
-      break;
-
-    case 'KeyZ':
-      oneShotInputs.cyclePerspective = 1;
-      break;
-
-    case 'KeyH':
-      oneShotInputs.toggleHelp = 1;
-      break;
-
-    case 'KeyU':
-      oneShotInputs.toggleHud = 1;
-      break;
-
-    case 'KeyY':
-      oneShotInputs.toggleCrosshair = 1;
-      break;
-
-    case 'KeyC':
-      oneShotInputs.cycleWeapon = 1;
-      break;
-
-    case 'KeyT':
-      oneShotInputs.toggleDevMode = 1;
-      break;
-
-    case 'Escape':
-      oneShotInputs.toggleMenu = 1;
-      break;
-
-    case 'KeyP':
-      oneShotInputs.forceOptions = 1;
-      break;
-
-    case 'KeyR':
-      oneShotInputs.cameraReset = 1;
-      break;
-
-    case 'Digit0':
-      oneShotInputs.toggleLod0 = 1;
-      break;
-
-    case 'Digit1':
-      oneShotInputs.toggleLod1 = 1;
-      break;
-
-    case 'Digit2':
-      oneShotInputs.toggleLod2 = 1;
-      break;
-
-    case 'Digit3':
-      oneShotInputs.toggleLod3 = 1;
-      break;
-
-    case 'KeyL':
-      oneShotInputs.toggleLodAll = 1;
-      break;
-
-    case 'KeyO':
-      oneShotInputs.toggleLodDebug = 1;
-      break;
-  }
-}
-
-function keyup(heldInputs, event) {
-  switch (event.code) {
-    case 'Space':
-      heldInputs.thrust = 0;
-      break;
-
-    case 'KeyX':
-      heldInputs.fire = 0;
-      break;
-
-    case 'ArrowUp':
-      heldInputs.pitchDown = 0;
-      break;
-
-    case 'ArrowDown':
-      heldInputs.pitchUp = 0;
-      break;
-
-    case 'ArrowLeft':
-      heldInputs.rollLeft = 0;
-      break;
-
-    case 'ArrowRight':
-      heldInputs.rollRight = 0;
-      break;
-
-    case 'KeyW':
-      heldInputs.cameraHeightUp = 0;
-      break;
-
-    case 'KeyA':
-      heldInputs.cameraOrbitLeft = 0;
-      break;
-
-    case 'KeyS':
-      heldInputs.cameraHeightDown = 0;
-      break;
-
-    case 'KeyD':
-      heldInputs.cameraOrbitRight = 0;
-      break;
-  }
-}
-
-function mergeInputs(inputsA, inputsB) {
-  const mergedInputs = createEmptyInputs();
-
-  for (const key of Object.keys(mergedInputs)) {
-    mergedInputs[key] = Math.max(inputsA[key] || 0, inputsB[key] || 0);
-  }
-
-  return mergedInputs;
-}
-
-function detectPressedEdges(currentInputs, previousInputs) {
-  const nextInputs = createEmptyInputs();
-
-  for (const key of ONE_SHOT_INPUT_KEYS) {
-    nextInputs[key] = currentInputs[key] && !previousInputs[key] ? 1 : 0;
-  }
-
-  return nextInputs;
-}
-
-export function initControls(domWindow) {
-  const keyboardHeldInputs = createEmptyInputs();
-  const keyboardOneShotInputs = createEmptyInputs();
-  let previousGamepadInputs = createEmptyInputs();
-
-  domWindow.addEventListener(
-    'keydown',
-    function (event) {
-      keydown(keyboardHeldInputs, keyboardOneShotInputs, event);
-    },
-    false
-  );
-  domWindow.addEventListener(
-    'keyup',
-    function (event) {
-      keyup(keyboardHeldInputs, event);
-    },
-    false
-  );
-  domWindow.addEventListener('gamepadconnected', function () {
-    // Gamepad connected
+// The button for an action, as it is named on a gamepad. Without one it gets the
+// Xbox name.
+export function getPadName(action, gamepad) {
+  const control = PAD_BUTTONS.find(function (candidate) {
+    return candidate.action === action;
   });
-
-  domWindow.addEventListener('gamepaddisconnected', function () {
-    // Gamepad disconnected
-  });
-
-  function pollInputs() {
-    const gamepadInputs = pollGamepadInputs();
-    const inputs = mergeInputs(keyboardHeldInputs, gamepadInputs);
-    const gamepadOneShotInputs = detectPressedEdges(
-      gamepadInputs,
-      previousGamepadInputs
-    );
-
-    previousGamepadInputs = { ...gamepadInputs };
-
-    for (const key of ONE_SHOT_INPUT_KEYS) {
-      inputs[key] =
-        keyboardOneShotInputs[key] || gamepadOneShotInputs[key] ? 1 : 0;
-      keyboardOneShotInputs[key] = 0;
-    }
-
-    return inputs;
-  }
-
-  return pollInputs;
+  return getButtonName(gamepad, control.button);
 }
 
-function pollGamepadInputs() {
-  const inputs = createEmptyInputs();
-  const gamepad = getConnectedGamepad();
+export function getKeyName(action) {
+  const keys = Object.assign({}, HELD_KEYS, PRESSED_KEYS);
+  const code = Object.keys(keys).find(function (candidate) {
+    return keys[candidate] === action;
+  });
+  return code.replace('Key', '');
+}
 
-  if (!gamepad) {
-    return inputs;
+// Fills in the names of the buttons in a part of the page: every element that
+// names an action in `data-action`.
+export function labelButtons(root, gamepad) {
+  for (const element of root.querySelectorAll('[data-action]')) {
+    element.textContent = getPadName(element.dataset.action, gamepad);
   }
+}
 
-  if (getGamepadProfile(gamepad) !== 'standard') {
-    return inputs;
-  }
-
-  inputs.thrust = buttonValue(gamepad.buttons[BUTTON.RT]);
-  inputs.brake = buttonValue(gamepad.buttons[BUTTON.LT]);
-
-  if (buttonPressed(gamepad.buttons[BUTTON.A])) {
-    inputs.fire = 1;
-  }
-
-  if (buttonPressed(gamepad.buttons[BUTTON.X])) {
-    inputs.cycleWeapon = 1;
-  }
-
-  const leftX = applyDeadzone(gamepad.axes[AXIS.LeftX] || 0);
-  const leftY = applyDeadzone(gamepad.axes[AXIS.LeftY] || 0);
-
-  if (leftX > 0) {
-    inputs.rollRight = leftX;
-  } else if (leftX < 0) {
-    inputs.rollLeft = Math.abs(leftX);
-  }
-
-  if (leftY > 0) {
-    inputs.pitchUp = leftY;
-  } else if (leftY < 0) {
-    inputs.pitchDown = Math.abs(leftY);
-  }
-
-  const rightX = applyDeadzone(gamepad.axes[AXIS.RightX] || 0);
-  const rightY = applyDeadzone(gamepad.axes[AXIS.RightY] || 0);
-
-  if (rightY > 0) {
-    inputs.cameraHeightDown = rightY;
-  } else if (rightY < 0) {
-    inputs.cameraHeightUp = Math.abs(rightY);
-  }
-
-  if (rightX > 0) {
-    inputs.cameraOrbitRight = rightX;
-  } else if (rightX < 0) {
-    inputs.cameraOrbitLeft = Math.abs(rightX);
-  }
-
-  if (buttonPressed(gamepad.buttons[BUTTON.DPadLeft])) {
-    inputs.cyclePerspectivePrev = 1;
-  }
-
-  if (buttonPressed(gamepad.buttons[BUTTON.DPadRight])) {
-    inputs.cyclePerspective = 1;
-  }
-
-  if (buttonPressed(gamepad.buttons[BUTTON.Start])) {
-    inputs.forceOptions = 1;
-  }
-
-  if (buttonPressed(gamepad.buttons[BUTTON.Back])) {
-    inputs.toggleMenu = 1;
-  }
-
-  if (buttonValue(gamepad.buttons[BUTTON.DPadDown]) || buttonValue(gamepad.buttons[BUTTON.LB])) {
-    inputs.toggleReverseView = 1;
-  }
-
-  if (buttonPressed(gamepad.buttons[BUTTON.DPadUp])) {
-    inputs.cameraReset = 1;
-  }
-
-  if (buttonPressed(gamepad.buttons[BUTTON.RightStick])) {
-    inputs.cameraReset = 1;
-  }
-
+function createInputs() {
+  const inputs = {};
+  for (const action of HELD_ACTIONS) inputs[action] = 0;
+  for (const action of PRESSED_ACTIONS) inputs[action] = 0;
   return inputs;
+}
+
+// Those of a pilot who lets go of everything but the brake.
+export function createRestingInputs() {
+  return Object.assign(createInputs(), {
+    brake: 1,
+    gamepad: null,
+    hasKeyboard: true,
+  });
+}
+
+function isFormControl(target) {
+  return (
+    target instanceof Element &&
+    target.closest('input, textarea, select, button') !== null
+  );
+}
+
+function readGamepad(gamepad, pad) {
+  for (const action in pad) pad[action] = 0;
+  if (!gamepad || !hasStandardMapping(gamepad)) return;
+
+  for (const { button, action } of PAD_BUTTONS) {
+    if (isPressed(gamepad, button)) pad[action] = 1;
+  }
+  pad.thrust = readButton(gamepad, BUTTON.RT);
+  const leftX = readAxis(gamepad, AXIS.LeftX);
+  const leftY = readAxis(gamepad, AXIS.LeftY);
+  const rightX = readAxis(gamepad, AXIS.RightX);
+  const rightY = readAxis(gamepad, AXIS.RightY);
+  pad.rollRight = Math.max(leftX, 0);
+  pad.rollLeft = Math.max(-leftX, 0);
+  pad.pitchUp = Math.max(leftY, 0);
+  pad.pitchDown = Math.max(-leftY, 0);
+  pad.cameraOrbitRight = Math.max(rightX, 0);
+  pad.cameraOrbitLeft = Math.max(-rightX, 0);
+  pad.cameraHeightDown = Math.max(rightY, 0);
+  pad.cameraHeightUp = Math.max(-rightY, 0);
+}
+
+// Returns a function that reads the keyboard and the gamepads: the inputs of
+// each player, in the same objects every time. `gamepad` (or null) and
+// `hasKeyboard` tell what a player has. The keyboard is for the first one without
+// a gamepad, or else shares the ship of the first player.
+export function initControls(playerCount) {
+  const keys = createInputs();
+  const seats = Array.from({ length: playerCount }, function () {
+    return {
+      pad: createInputs(),
+      wasPressed: createInputs(),
+      isLocked: createInputs(),
+    };
+  });
+  const players = seats.map(createInputs);
+  let wasPaused = false;
+
+  window.addEventListener('keydown', function (event) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.repeat) return;
+    if (isFormControl(event.target) && event.code !== 'Escape') return;
+    const action = HELD_KEYS[event.code] || PRESSED_KEYS[event.code];
+    if (!action) return;
+    keys[action] = 1;
+    if (SCROLLING_KEYS.includes(event.code)) event.preventDefault();
+  });
+  window.addEventListener('keyup', function (event) {
+    const action = HELD_KEYS[event.code];
+    if (action) keys[action] = 0;
+  });
+  // Another window hears it when a key is let go there.
+  window.addEventListener('blur', function () {
+    for (const action in keys) keys[action] = 0;
+  });
+
+  function readPlayer(index, gamepad, hasKeyboard) {
+    const { pad, wasPressed, isLocked } = seats[index];
+    const inputs = players[index];
+    readGamepad(gamepad, pad);
+    for (const action of TRIGGERS) {
+      if (!pad[action]) isLocked[action] = 0;
+      else if (wasPaused) isLocked[action] = 1;
+      if (isLocked[action]) pad[action] = 0;
+    }
+    for (const action of HELD_ACTIONS) {
+      inputs[action] = Math.max(hasKeyboard ? keys[action] : 0, pad[action]);
+    }
+    if (getPilotSettings(index).pushesUp) {
+      const { pitchDown, pitchUp } = inputs;
+      inputs.pitchDown = pitchUp;
+      inputs.pitchUp = pitchDown;
+    }
+    for (const action of PRESSED_ACTIONS) {
+      const isNew = pad[action] && !wasPressed[action];
+      inputs[action] = (hasKeyboard && keys[action]) || isNew ? 1 : 0;
+      wasPressed[action] = pad[action];
+    }
+    inputs.gamepad = gamepad;
+    inputs.hasKeyboard = hasKeyboard;
+  }
+
+  return function (isPaused) {
+    if (playerCount === 1) readPlayer(0, getConnectedGamepad(), true);
+    else {
+      const gamepads = getSeatedGamepads(playerCount);
+      const typist = Math.max(0, gamepads.indexOf(null));
+      for (let i = 0; i < playerCount; i++) {
+        readPlayer(i, gamepads[i], i === typist);
+      }
+    }
+    for (const action of PRESSED_ACTIONS) keys[action] = 0;
+    wasPaused = isPaused;
+    return players;
+  };
 }

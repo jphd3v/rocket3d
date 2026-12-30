@@ -1,121 +1,75 @@
 import * as THREE from 'three';
 
-const MAX_RENDER_PIXEL_RATIO = 1;
+const FIELD_OF_VIEW = 82;
+const FAR = 2600;
+// As many as on a screen of 2560 x 1440. The browser stretches the picture over
+// larger ones, whose pixels would cost more than anybody sees.
+const MAX_PIXELS = 2560 * 1440;
+// The pipeline draws into textures with a range beyond the screen's, which takes
+// one of these.
+const RANGE_EXTENSIONS = [
+  'EXT_color_buffer_float',
+  'EXT_color_buffer_half_float',
+];
 
-// https://webglfundamentals.org/webgl/lessons/webgl-resizing-the-canvas.html
-// https://threejsfundamentals.org/threejs/lessons/threejs-responsive.html
-function calculateDisplayDimensions(canvas) {
-  const realToCSSPixels = Math.min(
-    window.devicePixelRatio || 1,
-    MAX_RENDER_PIXEL_RATIO
-  );
-
-  const displayWidth = (canvas.clientWidth * realToCSSPixels) | 0;
-  const displayHeight = (canvas.clientHeight * realToCSSPixels) | 0;
-
-  return { displayWidth, displayHeight };
+// Brush strokes hide the difference to a sharper picture, so high-density
+// screens get one pixel per CSS pixel and a better frame rate.
+function getPixelRatio({ clientWidth, clientHeight }) {
+  const limit = Math.sqrt(MAX_PIXELS / (clientWidth * clientHeight));
+  return Math.min(window.devicePixelRatio, 1, limit);
 }
 
-function cameraAspect(width, height) {
-  return width / height;
-}
-
-function setRendererSize(renderer, displayWidth, displayHeight) {
-  renderer.setSize(displayWidth, displayHeight, false);
-  renderer.setViewport(0, 0, displayWidth, displayHeight);
-}
-
-function onResize(renderer, camera) {
+function resize(renderer, cameras) {
   const canvas = renderer.domElement;
-  const { displayWidth, displayHeight } = calculateDisplayDimensions(canvas);
-
-  if (canvas.width !== displayWidth || canvas.height !== displayHeight) {
-    camera.aspect = cameraAspect(displayWidth, displayHeight);
+  const ratio = getPixelRatio(canvas);
+  const width = Math.floor(canvas.clientWidth * ratio);
+  const height = Math.floor(canvas.clientHeight * ratio);
+  renderer.setSize(width, height, false);
+  for (const camera of cameras) {
+    camera.aspect = width / cameras.length / height;
     camera.updateProjectionMatrix();
-    setRendererSize(renderer, displayWidth, displayHeight);
   }
 }
 
-function isFullscreenActive() {
-  return Boolean(
-    document.fullscreenElement ||
-    document.webkitFullscreenElement ||
-    document.mozFullScreenElement
-  );
-}
-
-function toggleFullscreen() {
-  if (isFullscreenActive()) {
-    if (document.exitFullscreen) {
-      document.exitFullscreen();
-    } else if (document.webkitExitFullscreen) {
-      document.webkitExitFullscreen();
-    } else if (document.mozCancelFullScreen) {
-      document.mozCancelFullScreen();
-    }
-    return;
-  }
-
-  const target = document.documentElement;
-
-  if (target.requestFullscreen) {
-    target.requestFullscreen();
-  } else if (target.webkitRequestFullscreen) {
-    target.webkitRequestFullscreen();
-  } else if (target.mozRequestFullScreen) {
-    target.mozRequestFullScreen();
+function createWebGLRenderer() {
+  try {
+    return new THREE.WebGLRenderer({
+      canvas: document.getElementById('c'),
+      powerPreference: 'high-performance',
+    });
+  } catch (error) {
+    throw new Error('this browser or graphics card does not offer WebGL 2.', {
+      cause: error,
+    });
   }
 }
 
-function setupWindowing(renderer, camera) {
-  window.addEventListener('resize', () => onResize(renderer, camera), false);
-  document.addEventListener(
-    'fullscreenchange',
-    () => onResize(renderer, camera),
-    false
-  );
-  document.addEventListener(
-    'webkitfullscreenchange',
-    () => onResize(renderer, camera),
-    false
-  );
-  document.addEventListener(
-    'mozfullscreenchange',
-    () => onResize(renderer, camera),
-    false
-  );
-}
-
-function initRenderer() {
-  const canvas = document.querySelector('#c');
-
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    powerPreference: 'high-performance',
-  });
-
-  const { displayWidth, displayHeight } = calculateDisplayDimensions(canvas);
-  setRendererSize(renderer, displayWidth, displayHeight);
-  renderer.gammaFactor = 2.2;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.physicallyCorrectLights = false;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = true;
-
+// onLost() is called when the graphics card gives the picture up, as after a
+// crash of its driver. The terrain is only in its memory, so the level has to be
+// loaded anew.
+export function createRenderer(onLost) {
+  const renderer = createWebGLRenderer();
+  if (!RANGE_EXTENSIONS.some(renderer.extensions.has)) {
+    throw new Error(
+      "this graphics card can't draw pictures with bright light."
+    );
+  }
+  renderer.domElement.addEventListener('webglcontextlost', onLost);
+  // The frame pipeline tone-maps, and the stage renders its own shadows.
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.info.autoReset = false;
   return renderer;
 }
 
-export {
-  calculateDisplayDimensions,
-  cameraAspect,
-  setRendererSize,
-  onResize,
-  isFullscreenActive,
-  toggleFullscreen,
-  setupWindowing,
-  initRenderer,
-};
+export function createCamera() {
+  return new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, FAR);
+}
+
+// Fits the renderer to the window, now and whenever its size changes, and the
+// cameras to their pictures, which stand side by side.
+export function followWindow(renderer, cameras) {
+  resize(renderer, cameras);
+  window.addEventListener('resize', function () {
+    resize(renderer, cameras);
+  });
+}

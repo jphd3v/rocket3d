@@ -1,508 +1,227 @@
 import * as THREE from 'three';
-import { ROCKET_EXHAUST_POINTS, ROCKET_VOXEL_SIZE } from './rocket-voxels.js';
+import { clamp, clamp01, lerp } from './math.js';
+import { createEngineFire } from './render/engine-fire.js';
+import { LOOK } from './render/particles.js';
+import { ROCKET_EXHAUST_POINTS } from './rocket-voxels.js';
 import {
   getRocketBackwardVector,
-  getRocketUpVector,
   transformRocketLocalPoint,
 } from './rocket-orientation.js';
+import { STEP_SECONDS } from './time-step.js';
 
-function createFlameMaterial() {
-  return new THREE.MeshBasicMaterial({
-    color: getFlameColor(),
-    transparent: true,
-    opacity: 0.84,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-}
+const DAMAGE_SMOKE = {
+  look: LOOK.MIST,
+  color: [0.5, 0.5, 0.5],
+  alpha: 1,
+  size: 0.75,
+  growth: 1.5,
+  gravity: -5,
+  drag: 1.2,
+  life: 1.3,
+};
+const IDLE_SMOKE = {
+  look: LOOK.MIST,
+  color: [0.6, 0.56, 0.55],
+  alpha: 0.4,
+  size: 0.2,
+  growth: 1.6,
+  gravity: -3,
+  drag: 1,
+  life: 0.7,
+};
+const EMBER = {
+  look: LOOK.SPARK,
+  color: [4, 1.7, 0.3],
+  alpha: 1,
+  size: 0.12,
+  growth: 0,
+  gravity: 3,
+  drag: 1.4,
+  life: 0.6,
+};
+const HULL_FIRE = {
+  look: LOOK.FLAME,
+  color: [3.6, 1.1, 0.14],
+  alpha: 1,
+  size: 0.95,
+  growth: 0.4,
+  gravity: -14,
+  drag: 2,
+  life: 0.4,
+};
 
-function createSmokeMaterial() {
-  return new THREE.MeshBasicMaterial({
-    color: 0x5c5049,
-    transparent: true,
-    opacity: 0.08,
-  });
-}
+const JET_LIGHT = new THREE.Color(0xff6a1a);
+const TURBO_LIGHT = new THREE.Color(0x5aa8ff);
+// Below this throttle the engine only smokes.
+const IGNITION_THROTTLE = 0.05;
+const THROTTLE_RISE = 0.35;
+const THROTTLE_FALL = 0.2;
+const IDLE_SMOKE_INTERVAL = 12;
+const DAMAGE_SMOKE_HEALTH = 30;
 
-function createDamageSmokeMaterial() {
-  return new THREE.MeshBasicMaterial({
-    color: 0xd9d9d4,
-    transparent: true,
-    opacity: 0.12,
-  });
-}
+// How far the ends of the flames trail when the ship slides sideways.
+const SWAY = 0.09;
+const SWAY_MAX = 0.5;
 
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
+const LIGHT_PLACE = new THREE.Vector3(0, 0.5, -7);
+const BACK = new THREE.Vector3(0, 0, -1);
+const UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
+// The two engines, then the jets at the wing tips that turn the ship. Those
+// blow away from the hull.
+const NOZZLES = ROCKET_EXHAUST_POINTS.map(function ({ x, y, z }) {
+  return { origin: new THREE.Vector3(x, y, z + 0.3), axis: BACK };
+}).concat([
+  { origin: new THREE.Vector3(-2.7, 0.5, -4), axis: UP },
+  { origin: new THREE.Vector3(-2.7, -0.5, -4), axis: DOWN },
+  { origin: new THREE.Vector3(2.7, 0.5, -4), axis: UP },
+  { origin: new THREE.Vector3(2.7, -0.5, -4), axis: DOWN },
+]);
 
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
+// Engine flames, steering jets, idle smoke, and the smoke and fire of a damaged
+// hull. Returns a function to call once per physics step.
+export function initFlameSystem(rocket, stage, movementScale) {
+  const { particles } = stage;
+  const flames = createEngineFire(stage.uniforms, NOZZLES);
+  rocket.userData.visualMesh.add(flames.mesh);
+  // Not a part of the rocket, because every light that hides with a ship makes
+  // Three.js build the shaders of all lit things anew.
+  const light = new THREE.PointLight(0xff6a1a, 0, 0);
+  stage.scene.add(light);
 
-function getFlameColor() {
-  const colorIndex = Math.floor(Math.random() * 4);
+  const backward = new THREE.Vector3();
+  const drift = new THREE.Vector3();
+  const origin = new THREE.Vector3();
+  const slide = new THREE.Vector3();
+  const heading = new THREE.Quaternion();
+  let steps = 0;
+  let throttle = 0;
+  // Jumps up when the engine catches and settles.
+  let flare = 0;
 
-  if (colorIndex === 0) {
-    return 0xffc24b;
-  }
-
-  if (colorIndex === 1) {
-    return 0xff8f24;
-  }
-
-  if (colorIndex === 2) {
-    return 0xff6418;
-  }
-
-  return 0xff3b12;
-}
-
-export function initFlameSystem(rocket, scene) {
-  const flameParticles = [];
-  const smokeParticles = [];
-  const flameLifetime = 16;
-  const smokeLifetime = 34;
-  const maxFlameSpawnRate = 2;
-  const minFlameSpawnRate = 6;
-  const idleSmokeSpawnRate = 12;
-  const damageSmokeSpawnRate = 8;
-  const lowHealthSmokeThreshold = 30;
-  const flameActivationThreshold = 0.08;
-  const throttleRiseRate = 0.05;
-  const throttleFallRate = 0.08;
-  let frameCount = 0;
-  let exhaustLevel = 0;
-  let previousHealth = 100;
-
-  const flameGeometry = new THREE.OctahedronGeometry(
-    ROCKET_VOXEL_SIZE * 0.38,
-    0
-  );
-  const smokeGeometry = new THREE.SphereGeometry(
-    ROCKET_VOXEL_SIZE * 0.18,
-    6,
-    6
-  );
-  const rocketDirection = new THREE.Vector3();
-  const rocketUp = new THREE.Vector3();
-  const exhaustDirection = new THREE.Vector3();
-  const worldPosition = new THREE.Vector3();
-  const randomOffset = new THREE.Vector3();
-  const worldUp = new THREE.Vector3(0, 1, 0);
-
-  const localExhaustPositions = ROCKET_EXHAUST_POINTS.map(function (point) {
-    return new THREE.Vector3(point.x, point.y, point.z);
-  });
-  const flameLight = new THREE.PointLight(0xff6a1a, 1.6, 16);
-  flameLight.position.set(0, 0, 0);
-  rocket.add(flameLight);
-
-  function spawnFlameParticle(localPosition, throttle) {
-    const flame = new THREE.Mesh(flameGeometry, createFlameMaterial());
-
-    transformRocketLocalPoint(rocket, localPosition, worldPosition);
-    randomOffset.set(
-      (Math.random() - 0.5) * ROCKET_VOXEL_SIZE * lerp(0.18, 0.42, throttle),
-      (Math.random() - 0.5) * ROCKET_VOXEL_SIZE * lerp(0.16, 0.32, throttle),
-      (Math.random() - 0.5) * ROCKET_VOXEL_SIZE * lerp(0.18, 0.42, throttle)
+  function emit(style, pace, spread, scale) {
+    const share = 0.45 / STEP_SECONDS;
+    particles.emit(
+      origin.x,
+      origin.y,
+      origin.z,
+      drift.x * share + backward.x * pace + (Math.random() - 0.5) * spread,
+      drift.y * share + backward.y * pace + (Math.random() - 0.5) * spread,
+      drift.z * share + backward.z * pace + (Math.random() - 0.5) * spread,
+      style,
+      scale
     );
-    flame.position.copy(worldPosition).add(randomOffset);
+  }
 
-    exhaustDirection
-      .copy(rocketDirection)
-      .multiplyScalar(lerp(0.65, 1.95, throttle))
-      .addScaledVector(rocketUp, lerp(-0.015, -0.08, throttle));
+  function burn(exhaust, index, turbo) {
+    const power = throttle + flare * 0.5;
+    const length = 1 + 3.8 * power + 3 * turbo;
+    const width = lerp(0.4, 0.66, throttle) + 0.16 * flare - 0.06 * turbo;
+    flames.fire[index].set(length, width);
+    if (Math.random() > 0.1 * power + 0.25 * turbo) return;
+    transformRocketLocalPoint(rocket, exhaust, origin);
+    origin.addScaledVector(backward, length * 0.7);
+    emit(EMBER, 24 + 25 * turbo, 7, 1);
+  }
 
-    const particleLife = Math.round(
-      lerp(flameLifetime * 0.68, flameLifetime * 1.18, throttle)
+  function blow(index, strength) {
+    const length = strength > 0.01 ? 1.7 * strength + 0.3 : 0;
+    flames.fire[index].set(length, 0.12 + 0.12 * strength);
+  }
+
+  function steer(inputs) {
+    const pitch = clamp(inputs.pitchDown - inputs.pitchUp, -1, 1);
+    const roll = clamp(inputs.rollRight - inputs.rollLeft, -1, 1);
+    blow(2, Math.max(-roll, pitch));
+    blow(3, Math.max(roll, -pitch));
+    blow(4, Math.max(roll, pitch));
+    blow(5, Math.max(-roll, -pitch));
+  }
+
+  // The air drags on the ends of the flames.
+  function bend(velocity) {
+    heading.copy(rocket.quaternion).invert();
+    slide.copy(velocity).applyQuaternion(heading).multiplyScalar(-SWAY);
+    slide.z = 0;
+    flames.sway.lerp(slide.clampLength(0, SWAY_MAX), 0.25);
+  }
+
+  function smokeIdly(exhaust) {
+    transformRocketLocalPoint(rocket, exhaust, origin);
+    emit(IDLE_SMOKE, 2, 0.4, 1);
+  }
+
+  function pickSpotOnHull(width) {
+    origin.set(
+      (Math.random() - 0.5) * width,
+      0.6,
+      lerp(0.8, -5.6, Math.random())
     );
-
-    flame.userData = {
-      velocity: exhaustDirection.clone(),
-      life: particleLife,
-      maxLife: particleLife,
-      spin: (Math.random() - 0.5) * lerp(0.05, 0.11, throttle),
-      growth: lerp(0.014, 0.024, throttle),
-      drag: lerp(0.92, 0.95, throttle),
-      scale: lerp(0.52, 1.4, throttle),
-    };
-    flame.scale.setScalar(flame.userData.scale);
-
-    flameParticles.push(flame);
-    scene.add(flame);
+    transformRocketLocalPoint(rocket, origin, origin);
   }
 
-  function spawnSmokeParticle(localPosition, throttle) {
-    const smoke = new THREE.Mesh(smokeGeometry, createSmokeMaterial());
-
-    transformRocketLocalPoint(rocket, localPosition, worldPosition);
-    randomOffset.set(
-      (Math.random() - 0.5) * ROCKET_VOXEL_SIZE * lerp(0.34, 0.7, throttle),
-      (Math.random() - 0.5) * ROCKET_VOXEL_SIZE * lerp(0.2, 0.42, throttle),
-      (Math.random() - 0.5) * ROCKET_VOXEL_SIZE * lerp(0.34, 0.7, throttle)
+  // Thick puffs that boil out of a torn hull, darker the worse it gets.
+  function smokeFromDamage(damage) {
+    pickSpotOnHull(lerp(2.2, 6.2, damage));
+    DAMAGE_SMOKE.color.fill(lerp(0.62, 0.2, damage) + Math.random() * 0.1);
+    particles.emit(
+      origin.x,
+      origin.y,
+      origin.z,
+      (Math.random() - 0.5) * 3,
+      1 + Math.random() * 3,
+      (Math.random() - 0.5) * 3,
+      DAMAGE_SMOKE,
+      lerp(0.7, 1.35, damage) * lerp(0.8, 1.2, Math.random())
     );
-    smoke.position.copy(worldPosition).add(randomOffset);
-
-    exhaustDirection
-      .copy(rocketDirection)
-      .multiplyScalar(lerp(0.03, 0.36, throttle))
-      .addScaledVector(worldUp, lerp(0.05, 0.06, throttle))
-      .add(
-        new THREE.Vector3(
-          (Math.random() - 0.5) * lerp(0.008, 0.03, throttle),
-          Math.random() * lerp(0.004, 0.02, throttle),
-          (Math.random() - 0.5) * lerp(0.008, 0.03, throttle)
-        )
-      );
-
-    smoke.userData = {
-      kind: 'idle',
-      velocity: exhaustDirection.clone(),
-      life: Math.round(
-        lerp(smokeLifetime * 1.15, smokeLifetime * 1.25, throttle)
-      ),
-      maxLife: Math.round(
-        lerp(smokeLifetime * 1.15, smokeLifetime * 1.25, throttle)
-      ),
-      opacity: 0.08,
-      lift: 0,
-      growth: lerp(0.006, 0.02, throttle),
-      scale: lerp(0.18, 0.42, throttle) * lerp(0.75, 1.2, Math.random()),
-    };
-    smoke.scale.setScalar(smoke.userData.scale);
-
-    smokeParticles.push(smoke);
-    scene.add(smoke);
   }
 
-  function spawnDamageSmokeParticle(damageLevel) {
-    const smoke = new THREE.Mesh(smokeGeometry, createDamageSmokeMaterial());
-
-    transformRocketLocalPoint(
-      rocket,
-      new THREE.Vector3(
-        (Math.random() - 0.5) * lerp(2.2, 6.2, damageLevel),
-        1.2 + (Math.random() - 0.5) * lerp(0.8, 1.8, damageLevel),
-        lerp(0.8, -3.6, Math.random())
-      ),
-      worldPosition
+  function runEngine(thrust, turbo) {
+    if (thrust > 0.3 && throttle < 0.15) flare = 1;
+    flare *= 0.88;
+    throttle = lerp(
+      throttle,
+      thrust,
+      thrust > throttle ? THROTTLE_RISE : THROTTLE_FALL
     );
-    randomOffset.set(
-      (Math.random() - 0.5) * ROCKET_VOXEL_SIZE * lerp(0.4, 1.0, damageLevel),
-      (Math.random() - 0.5) * ROCKET_VOXEL_SIZE * lerp(0.18, 0.4, damageLevel),
-      (Math.random() - 0.5) * ROCKET_VOXEL_SIZE * lerp(0.4, 1.0, damageLevel)
-    );
-    smoke.position.copy(worldPosition).add(randomOffset);
+    flames.turbo.value = turbo;
+    light.color.lerpColors(JET_LIGHT, TURBO_LIGHT, turbo);
+    light.intensity = (3 * throttle + 3 * turbo) * (0.85 + Math.random() * 0.3);
+    light.distance = 22 * throttle;
 
-    smoke.userData = {
-      kind: 'damage',
-      velocity: new THREE.Vector3(
-        (Math.random() - 0.5) * lerp(0.025, 0.08, damageLevel),
-        lerp(0.08, 0.2, damageLevel),
-        (Math.random() - 0.5) * lerp(0.025, 0.08, damageLevel)
-      ),
-      life: Math.round(
-        lerp(smokeLifetime * 1.2, smokeLifetime * 2.2, damageLevel)
-      ),
-      maxLife: Math.round(
-        lerp(smokeLifetime * 1.2, smokeLifetime * 2.2, damageLevel)
-      ),
-      opacity: 0.22,
-      lift: 0.006,
-      growth: lerp(0.028, 0.06, damageLevel),
-      scale: lerp(0.7, 1.8, damageLevel) * lerp(0.9, 1.45, Math.random()),
-    };
-    smoke.scale.setScalar(smoke.userData.scale);
-
-    smokeParticles.push(smoke);
-    scene.add(smoke);
-  }
-
-  function clearDamageSmokeParticles() {
-    for (let i = smokeParticles.length - 1; i >= 0; i--) {
-      const smoke = smokeParticles[i];
-
-      if (!smoke.userData || smoke.userData.kind !== 'damage') {
-        continue;
+    if (throttle > IGNITION_THROTTLE) {
+      for (let i = 0; i < ROCKET_EXHAUST_POINTS.length; i++) {
+        burn(ROCKET_EXHAUST_POINTS[i], i, turbo);
       }
-
-      scene.remove(smoke);
-      if (smoke.material) {
-        smoke.material.dispose();
-      }
-      smokeParticles.splice(i, 1);
-    }
-  }
-
-  function updateFlameParticles() {
-    for (let i = flameParticles.length - 1; i >= 0; i--) {
-      const flame = flameParticles[i];
-      flame.userData.life--;
-
-      flame.position.add(flame.userData.velocity);
-      flame.userData.velocity.multiplyScalar(flame.userData.drag);
-      flame.rotation.z += flame.userData.spin;
-      flame.scale.multiplyScalar(1 + flame.userData.growth);
-
-      if (flame.material) {
-        flame.material.opacity =
-          (flame.userData.life / flame.userData.maxLife) * 0.84;
-      }
-
-      if (flame.userData.life <= 0) {
-        scene.remove(flame);
-        if (flame.material) {
-          flame.material.dispose();
-        }
-        flameParticles.splice(i, 1);
-      }
-    }
-  }
-
-  function updateSmokeParticles() {
-    for (let i = smokeParticles.length - 1; i >= 0; i--) {
-      const smoke = smokeParticles[i];
-      smoke.userData.life--;
-
-      smoke.position.add(smoke.userData.velocity);
-      smoke.userData.velocity.multiplyScalar(0.985);
-      smoke.userData.velocity.addScaledVector(
-        worldUp,
-        smoke.userData.lift || 0
-      );
-      smoke.scale.multiplyScalar(1 + smoke.userData.growth);
-
-      if (smoke.material) {
-        smoke.material.opacity =
-          (smoke.userData.life / smoke.userData.maxLife) *
-          (smoke.userData.opacity || 0.08);
-      }
-
-      if (smoke.userData.life <= 0) {
-        scene.remove(smoke);
-        if (smoke.material) {
-          smoke.material.dispose();
-        }
-        smokeParticles.splice(i, 1);
-      }
-    }
-  }
-
-  return function updateFlames(inputs, physicsState = {}) {
-    if (physicsState.active === false) {
-      exhaustLevel = 0;
-      flameLight.intensity = 0;
-      flameLight.distance = 0;
-      updateFlameParticles();
-      updateSmokeParticles();
       return;
     }
-
-    frameCount++;
-    const targetExhaustLevel = clamp(inputs.thrust || 0, 0, 1);
-    exhaustLevel = clamp(
-      lerp(
-        exhaustLevel,
-        targetExhaustLevel,
-        targetExhaustLevel > exhaustLevel ? throttleRiseRate : throttleFallRate
-      ),
-      0,
-      1
-    );
-    const health = physicsState.health == null ? 100 : physicsState.health;
-    const damageLevel = clamp(
-      (lowHealthSmokeThreshold - health) / lowHealthSmokeThreshold,
-      0,
-      1
-    );
-
-    if (previousHealth < 100 && health >= 100) {
-      clearDamageSmokeParticles();
-    }
-    previousHealth = health;
-
-    getRocketBackwardVector(rocket, rocketDirection);
-    getRocketUpVector(rocket, rocketUp);
-
-    flameLight.intensity = lerp(0, 4.8, exhaustLevel);
-    flameLight.distance = lerp(0, 22, exhaustLevel);
-
-    const flameSpawnRate = Math.round(
-      lerp(minFlameSpawnRate, maxFlameSpawnRate, exhaustLevel)
-    );
-    const smokeSpawnRate = idleSmokeSpawnRate;
-    const shouldSpawnFlame =
-      exhaustLevel > flameActivationThreshold &&
-      frameCount % flameSpawnRate === 0;
-    const shouldSpawnSmoke =
-      exhaustLevel < flameActivationThreshold &&
-      frameCount % smokeSpawnRate === 0;
-    const shouldSpawnDamageSmoke =
-      damageLevel > 0 &&
-      frameCount %
-        Math.max(2, Math.round(lerp(damageSmokeSpawnRate, 2, damageLevel))) ===
-        0;
-
-    if (shouldSpawnFlame) {
-      for (const localPos of localExhaustPositions) {
-        spawnFlameParticle(localPos, exhaustLevel);
-      }
-    }
-
-    if (shouldSpawnSmoke) {
-      for (const localPos of localExhaustPositions) {
-        spawnSmokeParticle(localPos, exhaustLevel);
-      }
-    }
-
-    if (shouldSpawnDamageSmoke) {
-      spawnDamageSmokeParticle(damageLevel);
-    }
-
-    updateFlameParticles();
-    updateSmokeParticles();
-  };
-}
-
-export function initControlThrusters(rocket, scene) {
-  var particles = [];
-
-  var thrusterGeometry = new THREE.OctahedronGeometry(0.09, 0);
-
-  // Four RCS anchors at outer wing/arm tips
-  var leftTopPos = new THREE.Vector3(-2.7, 0.5, -4.0);
-  var leftBottomPos = new THREE.Vector3(-2.7, -0.5, -4.0);
-  var rightTopPos = new THREE.Vector3(2.7, 0.5, -4.0);
-  var rightBottomPos = new THREE.Vector3(2.7, -0.5, -4.0);
-
-  var worldPos = new THREE.Vector3();
-  var particleVel = new THREE.Vector3();
-  var localDir = new THREE.Vector3();
-
-  function createControlMaterial() {
-    return new THREE.MeshBasicMaterial({
-      color: 0xffbb55,
-      transparent: true,
-      opacity: 0.65,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-  }
-
-  function spawnThrusterParticle(localPos, worldVel, strength) {
-    var material = createControlMaterial();
-    var particle = new THREE.Mesh(thrusterGeometry, material);
-
-    transformRocketLocalPoint(rocket, localPos, worldPos);
-    particle.position.copy(worldPos);
-    particle.position.x += (Math.random() - 0.5) * 0.12;
-    particle.position.y += (Math.random() - 0.5) * 0.12;
-    particle.position.z += (Math.random() - 0.5) * 0.12;
-
-    particleVel.copy(worldVel).multiplyScalar(strength * 0.45 + 0.02);
-
-    particle.userData = {
-      velocity: particleVel.clone(),
-      life: Math.round(1 + strength * 4),
-      maxLife: Math.round(1 + strength * 4),
-      spin: (Math.random() - 0.5) * 0.18,
-      growth: 0.015,
-      drag: 0.9,
-      scale: 0.15 + strength * 0.35,
-    };
-    particle.scale.setScalar(particle.userData.scale);
-
-    particles.push(particle);
-    scene.add(particle);
-  }
-
-  function updateControlParticles() {
-    for (var i = particles.length - 1; i >= 0; i--) {
-      var p = particles[i];
-      p.userData.life--;
-      p.position.add(p.userData.velocity);
-      p.userData.velocity.multiplyScalar(p.userData.drag);
-      p.rotation.z += p.userData.spin;
-      p.scale.multiplyScalar(1 + p.userData.growth);
-
-      if (p.material) {
-        var lifeFrac = p.userData.life / p.userData.maxLife;
-        p.material.opacity = lifeFrac * lifeFrac * 0.65;
-      }
-
-      if (p.userData.life <= 0) {
-        scene.remove(p);
-        if (p.material) {
-          p.material.dispose();
-        }
-        particles.splice(i, 1);
-      }
+    flames.fire[0].x = flames.fire[1].x = 0;
+    if (steps % IDLE_SMOKE_INTERVAL === 0) {
+      for (const exhaust of ROCKET_EXHAUST_POINTS) smokeIdly(exhaust);
     }
   }
 
-  return function updateControlThrusters(inputs) {
-    if (!inputs) {
-      updateControlParticles();
+  return function (inputs, physicsState) {
+    if (!physicsState.active) {
+      throttle = 0;
+      light.intensity = 0;
       return;
     }
+    steps++;
+    transformRocketLocalPoint(rocket, LIGHT_PLACE, light.position);
+    getRocketBackwardVector(rocket, backward);
+    drift.copy(physicsState.velocity).multiplyScalar(movementScale);
+    runEngine(clamp01(inputs.thrust), inputs.turboPower || 0);
+    steer(inputs);
+    bend(physicsState.velocity);
 
-    var pitchInput = clamp(
-      (typeof inputs.pitchDown === 'number' ? inputs.pitchDown : 0) -
-        (typeof inputs.pitchUp === 'number' ? inputs.pitchUp : 0),
-      -1,
-      1
-    );
-    var rollInput = clamp(
-      (typeof inputs.rollRight === 'number' ? inputs.rollRight : 0) -
-        (typeof inputs.rollLeft === 'number' ? inputs.rollLeft : 0),
-      -1,
-      1
-    );
-
-    var absPitch = Math.abs(pitchInput);
-    var absRoll = Math.abs(rollInput);
-
-    // Roll
-    if (absRoll > 0.01) {
-      if (rollInput < 0) {
-        // Roll left: left top (upward) + right bottom (downward)
-        localDir.set(0, 1, -0.15);
-        localDir.applyQuaternion(rocket.quaternion).normalize();
-        spawnThrusterParticle(leftTopPos, localDir, absRoll);
-
-        localDir.set(0, -1, -0.15);
-        localDir.applyQuaternion(rocket.quaternion).normalize();
-        spawnThrusterParticle(rightBottomPos, localDir, absRoll);
-      } else {
-        // Roll right: left bottom (downward) + right top (upward)
-        localDir.set(0, -1, -0.15);
-        localDir.applyQuaternion(rocket.quaternion).normalize();
-        spawnThrusterParticle(leftBottomPos, localDir, absRoll);
-
-        localDir.set(0, 1, -0.15);
-        localDir.applyQuaternion(rocket.quaternion).normalize();
-        spawnThrusterParticle(rightTopPos, localDir, absRoll);
-      }
+    const damage = clamp01(1 - physicsState.health / DAMAGE_SMOKE_HEALTH);
+    const interval = Math.max(2, Math.round(lerp(8, 2, damage)));
+    if (damage > 0 && steps % interval === 0) smokeFromDamage(damage);
+    if (physicsState.burnSeconds > 0) {
+      pickSpotOnHull(5.5);
+      emit(HULL_FIRE, 3, 5, lerp(0.7, 1.4, Math.random()));
+      if (steps % 5 === 0) smokeFromDamage(1);
     }
-
-    // Pitch
-    if (absPitch > 0.01) {
-      if (pitchInput > 0) {
-        // Pitch down: top thrusters on both arms (upward flames)
-        localDir.set(0, 1, -0.15);
-        localDir.applyQuaternion(rocket.quaternion).normalize();
-        spawnThrusterParticle(leftTopPos, localDir, absPitch);
-        spawnThrusterParticle(rightTopPos, localDir, absPitch);
-      } else {
-        // Pitch up: bottom thrusters on both arms (downward flames)
-        localDir.set(0, -1, -0.15);
-        localDir.applyQuaternion(rocket.quaternion).normalize();
-        spawnThrusterParticle(leftBottomPos, localDir, absPitch);
-        spawnThrusterParticle(rightBottomPos, localDir, absPitch);
-      }
-    }
-
-    updateControlParticles();
   };
 }
